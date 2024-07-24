@@ -1,5 +1,6 @@
 use phf::phf_map;
 
+#[derive(Debug)]
 pub struct Token {
     pub token_type: TokenType,
     pub literal: String,
@@ -56,5 +57,5 @@ pub enum TokenType {
     Else,
     Return,
     Eq,
-    NotEq
+    NotEq,
 }
