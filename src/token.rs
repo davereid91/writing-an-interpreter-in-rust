@@ -7,7 +7,12 @@ pub struct Token {
 
 static KEYWORDS: phf::Map<&'static str, TokenType> = phf_map! {
     "fn" => TokenType::Function,
-    "let" => TokenType::Let
+    "let" => TokenType::Let,
+    "true" => TokenType::True,
+    "false" => TokenType::False,
+    "if" => TokenType::If,
+    "else" => TokenType::Else,
+    "return" => TokenType::Return,
 };
 
 impl Token {
@@ -31,6 +36,12 @@ pub enum TokenType {
     Int,
     Assign,
     Plus,
+    Minus,
+    Bang,
+    Asterisk,
+    Slash,
+    Lt,
+    Gt,
     Comma,
     Semicolon,
     LParen,
@@ -39,4 +50,11 @@ pub enum TokenType {
     RBrace,
     Function,
     Let,
+    True,
+    False,
+    If,
+    Else,
+    Return,
+    Eq,
+    NotEq
 }

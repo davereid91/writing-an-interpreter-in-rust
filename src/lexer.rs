@@ -25,14 +25,44 @@ impl Lexer {
         self.skip_whitespace();
 
         let token = match self.ch {
-            '=' => Token::new(TokenType::Assign, self.ch.to_string()),
+            '=' => {
+                if self.peek_char() == '=' {
+                    let ch = self.ch;
+
+                    self.read_char();
+
+                    let literal = format!("{ch}{ch}");
+
+                    Token::new(TokenType::Eq, literal)
+                } else {
+                    Token::new(TokenType::Assign, self.ch.to_string())
+                }
+            }
             ';' => Token::new(TokenType::Semicolon, self.ch.to_string()),
             '(' => Token::new(TokenType::LParen, self.ch.to_string()),
             ')' => Token::new(TokenType::RParen, self.ch.to_string()),
             ',' => Token::new(TokenType::Comma, self.ch.to_string()),
             '+' => Token::new(TokenType::Plus, self.ch.to_string()),
+            '-' => Token::new(TokenType::Minus, self.ch.to_string()),
             '{' => Token::new(TokenType::LBrace, self.ch.to_string()),
             '}' => Token::new(TokenType::RBrace, self.ch.to_string()),
+            '!' => {
+                if self.peek_char() == '=' {
+                    let ch = self.ch;
+
+                    self.read_char();
+
+                    let literal = format!("{ch}{}", self.ch);
+
+                    Token::new(TokenType::NotEq, literal)
+                } else {
+                    Token::new(TokenType::Bang, self.ch.to_string())
+                }
+            }
+            '/' => Token::new(TokenType::Slash, self.ch.to_string()),
+            '*' => Token::new(TokenType::Asterisk, self.ch.to_string()),
+            '<' => Token::new(TokenType::Lt, self.ch.to_string()),
+            '>' => Token::new(TokenType::Gt, self.ch.to_string()),
             '\x00' => Token::new(TokenType::Eof, "".to_string()),
             _ => {
                 if self.is_letter() {
@@ -100,6 +130,14 @@ impl Lexer {
             self.read_char();
         }
     }
+
+    pub fn peek_char(&self) -> char {
+        if self.read_position >= self.input.len() {
+            char::default()
+        } else {
+            self.input.as_bytes()[self.read_position] as char
+        }
+    }
 }
 
 #[cfg(test)]
@@ -115,8 +153,21 @@ mod tests {
             x + y;
         };
 
-        let result = add(five, ten);"
-            .to_string();
+        let result = add(five, ten);
+
+        !-/*5;
+        5 < 10 > 5;
+        
+        if (5 < 10) {
+            return true;
+        } else {
+            return false;
+        }
+
+        10 == 10;
+        10 != 9;
+        "
+        .to_string();
         let mut lexer = Lexer::new(input);
 
         let tests = vec![
@@ -155,6 +206,43 @@ mod tests {
             (TokenType::Comma, ","),
             (TokenType::Ident, "ten"),
             (TokenType::RParen, ")"),
+            (TokenType::Semicolon, ";"),
+            (TokenType::Bang, "!"),
+            (TokenType::Minus, "-"),
+            (TokenType::Slash, "/"),
+            (TokenType::Asterisk, "*"),
+            (TokenType::Int, "5"),
+            (TokenType::Semicolon, ";"),
+            (TokenType::Int, "5"),
+            (TokenType::Lt, "<"),
+            (TokenType::Int, "10"),
+            (TokenType::Gt, ">"),
+            (TokenType::Int, "5"),
+            (TokenType::Semicolon, ";"),
+            (TokenType::If, "if"),
+            (TokenType::LParen, "("),
+            (TokenType::Int, "5"),
+            (TokenType::Lt, "<"),
+            (TokenType::Int, "10"),
+            (TokenType::RParen, ")"),
+            (TokenType::LBrace, "{"),
+            (TokenType::Return, "return"),
+            (TokenType::True, "true"),
+            (TokenType::Semicolon, ";"),
+            (TokenType::RBrace, "}"),
+            (TokenType::Else, "else"),
+            (TokenType::LBrace, "{"),
+            (TokenType::Return, "return"),
+            (TokenType::False, "false"),
+            (TokenType::Semicolon, ";"),
+            (TokenType::RBrace, "}"),
+            (TokenType::Int, "10"),
+            (TokenType::Eq, "=="),
+            (TokenType::Int, "10"),
+            (TokenType::Semicolon, ";"),
+            (TokenType::Int, "10"),
+            (TokenType::NotEq, "!="),
+            (TokenType::Int, "9"),
             (TokenType::Semicolon, ";"),
             (TokenType::Eof, ""),
         ];
