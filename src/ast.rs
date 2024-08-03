@@ -12,22 +12,33 @@ trait Expression: Node {
     fn expression_node(&self);
 }
 
-struct Program {
-    statements: Vec<StatementEnum>,
+pub struct Program {
+    pub statements: Vec<StatementEnum>,
 }
 
-enum StatementEnum {
+pub enum StatementEnum {
     LetStatement(LetStatement),
 }
 
-enum ExpressionEnum {
+pub enum ExpressionEnum {
     Identifier(Identifier),
 }
 
-struct LetStatement {
-    token: Token,
-    name: Identifier,
-    value: ExpressionEnum,
+pub struct LetStatement {
+    pub token: Token,
+    pub name: Identifier,
+    pub value: Option<ExpressionEnum>,
+}
+
+pub struct Identifier {
+    pub token: Token,
+    pub value: String,
+}
+
+impl Program {
+    pub fn new() -> Self {
+        Self { statements: vec![] }
+    }
 }
 
 impl Node for Program {
@@ -62,11 +73,6 @@ impl Node for LetStatement {
     fn token_literal(&self) -> String {
         self.token.literal.clone()
     }
-}
-
-struct Identifier {
-    token: Token,
-    value: String,
 }
 
 impl Expression for Identifier {
