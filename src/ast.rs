@@ -18,6 +18,7 @@ pub struct Program {
 
 pub enum StatementEnum {
     LetStatement(LetStatement),
+    ReturnStatement(ReturnStatement),
 }
 
 pub enum ExpressionEnum {
@@ -33,6 +34,11 @@ pub struct LetStatement {
 pub struct Identifier {
     pub token: Token,
     pub value: String,
+}
+
+pub struct ReturnStatement {
+    pub token: Token,
+    pub return_value: Option<ExpressionEnum>,
 }
 
 impl Program {
@@ -59,6 +65,7 @@ impl Node for StatementEnum {
     fn token_literal(&self) -> String {
         match self {
             StatementEnum::LetStatement(let_stmt) => let_stmt.token_literal(),
+            StatementEnum::ReturnStatement(let_stmt) => let_stmt.token_literal(),
         }
     }
 }
@@ -70,6 +77,18 @@ impl Statement for LetStatement {
 }
 
 impl Node for LetStatement {
+    fn token_literal(&self) -> String {
+        self.token.literal.clone()
+    }
+}
+
+impl Statement for ReturnStatement {
+    fn statement_node(&self) {
+        todo!()
+    }
+}
+
+impl Node for ReturnStatement {
     fn token_literal(&self) -> String {
         self.token.literal.clone()
     }
