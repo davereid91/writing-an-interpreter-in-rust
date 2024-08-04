@@ -6,37 +6,30 @@ use crate::{
 
 struct Parser<'a> {
     l: &'a mut Lexer,
-    cur_token: Option<Token>,
-    peek_token: Option<Token>,
+    cur_token: Token,
+    peek_token: Token,
 }
 
 impl<'a> Parser<'a> {
     fn new(l: &'a mut Lexer) -> Self {
-        let mut p = Parser {
+        let cur_token = l.next_token();
+        let peek_token = l.next_token();
+
+        Parser {
             l,
-            cur_token: None,
-            peek_token: None,
-        };
-
-        p.next_token();
-        p.next_token();
-
-        p
+            cur_token,
+            peek_token,
+        }
     }
 
     fn next_token(&mut self) {
-        self.cur_token = self.peek_token.take();
-        self.peek_token = Some(self.l.next_token());
+        self.cur_token = std::mem::replace(&mut self.peek_token, self.l.next_token());
     }
 
-    fn parse_program(&mut self) -> Option<Program> {
+    fn parse_program(&mut self) -> Program {
         let mut program = ast::Program::new();
 
-        while let Some(token) = self.cur_token.as_ref() {
-            if token.token_type == TokenType::Eof {
-                break;
-            }
-
+        while self.cur_token.token_type != TokenType::Eof {
             if let Some(stmt) = self.parse_statement() {
                 program.statements.push(stmt);
             }
@@ -44,32 +37,28 @@ impl<'a> Parser<'a> {
             self.next_token();
         }
 
-        Some(program)
+        program
     }
 
     fn parse_statement(&mut self) -> Option<StatementEnum> {
-        if let Some(token) = self.cur_token.as_ref() {
-            return match token.token_type {
-                TokenType::Let => self.parse_let_statement(),
-                _ => None,
-            };
+        match self.cur_token.token_type {
+            TokenType::Let => self.parse_let_statement(),
+            _ => None,
         }
-
-        None
     }
 
     fn parse_let_statement(&mut self) -> Option<StatementEnum> {
-        let let_token = self.cur_token.clone()?;
+        let let_token = self.cur_token.clone();
 
         if !self.expect_peek(TokenType::Ident) {
             return None;
         }
 
-        let cur_token = self.cur_token.clone()?;
-        let literal = cur_token.literal.clone();
+        let cur_token = self.cur_token.clone();
+        let cur_token_literal = self.cur_token.literal.clone();
         let name = Identifier {
             token: cur_token,
-            value: literal,
+            value: cur_token_literal,
         };
 
         if !self.expect_peek(TokenType::Assign) {
@@ -98,19 +87,11 @@ impl<'a> Parser<'a> {
     }
 
     fn cur_token_is(&self, tt: TokenType) -> bool {
-        if let Some(token) = self.cur_token.as_ref() {
-            return token.token_type == tt;
-        }
-
-        false
+        return self.cur_token.token_type == tt;
     }
 
     fn peek_token_is(&self, tt: TokenType) -> bool {
-        if let Some(token) = self.peek_token.as_ref() {
-            return token.token_type == tt;
-        }
-
-        false
+        return self.peek_token.token_type == tt;
     }
 }
 
@@ -132,7 +113,7 @@ mod tests {
         let mut l = Lexer::new(input);
         let mut p = Parser::new(&mut l);
 
-        let program = p.parse_program().expect("parse_program returned None");
+        let program = p.parse_program();
 
         if program.statements.len() != 3 {
             panic!(
