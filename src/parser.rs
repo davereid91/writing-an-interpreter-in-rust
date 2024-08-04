@@ -129,7 +129,9 @@ impl<'a> Parser<'a> {
 
 #[cfg(test)]
 mod tests {
-    use crate::ast::{LetStatement, StatementEnum};
+    use ast::Node;
+
+    use crate::ast::StatementEnum;
 
     use super::*;
 
@@ -162,7 +164,8 @@ mod tests {
 
             if let StatementEnum::LetStatement(stmt) = stmt {
                 assert_eq!(
-                    stmt.token.literal, "let",
+                    stmt.token_literal(),
+                    "let",
                     "Expected token literal to be 'let'"
                 );
                 assert_eq!(
@@ -206,7 +209,8 @@ mod tests {
         for stmt in program.statements {
             if let StatementEnum::ReturnStatement(stmt) = stmt {
                 assert_eq!(
-                    stmt.token.literal, "return",
+                    stmt.token_literal(),
+                    "return",
                     "Expected token literal to be 'return'"
                 );
             } else {
