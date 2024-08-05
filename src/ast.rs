@@ -41,7 +41,7 @@ pub struct ReturnStatement {
 
 pub struct ExpressionStatement {
     pub token: Token,
-    expression: Option<ExpressionEnum>,
+    pub expression: Option<ExpressionEnum>,
 }
 
 pub struct Identifier {

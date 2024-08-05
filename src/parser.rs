@@ -1,14 +1,64 @@
+use std::collections::HashMap;
+
 use crate::{
-    ast::{self, Identifier, LetStatement, Program, ReturnStatement, StatementEnum},
+    ast::{
+        self, ExpressionEnum, ExpressionStatement, Identifier, LetStatement, Program,
+        ReturnStatement, StatementEnum,
+    },
     lexer::Lexer,
     token::{Token, TokenType},
 };
+
+#[derive(Debug, Clone, Eq, PartialEq)]
+enum Precedence {
+    Lowest,
+    Equals,      // ==
+    LessGreater, // > or <
+    Sum,         // +
+    Product,     // *
+    Prefix,      // -x or !x
+    Call,        // my_function(x)
+}
+
+impl Precedence {
+    fn enum_index(&self) -> u8 {
+        match self {
+            Precedence::Lowest => 1,
+            Precedence::Equals => 2,
+            Precedence::LessGreater => 3,
+            Precedence::Sum => 4,
+            Precedence::Product => 5,
+            Precedence::Prefix => 6,
+            Precedence::Call => 7,
+        }
+    }
+}
+
+impl Ord for Precedence {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.enum_index().cmp(&other.enum_index())
+    }
+}
+
+impl PartialOrd for Precedence {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(&other))
+    }
+}
+
+enum PrefixParseFn {
+    ParseIdentifier,
+}
+
+enum InfixParseFn {}
 
 struct Parser<'a> {
     l: &'a mut Lexer,
     cur_token: Token,
     peek_token: Token,
     errors: Vec<String>,
+    prefix_parse_fns: HashMap<TokenType, PrefixParseFn>,
+    infix_parse_fns: HashMap<TokenType, InfixParseFn>,
 }
 
 impl<'a> Parser<'a> {
@@ -16,12 +66,18 @@ impl<'a> Parser<'a> {
         let cur_token = l.next_token();
         let peek_token = l.next_token();
 
-        Parser {
+        let mut p = Parser {
             l,
             cur_token,
             peek_token,
             errors: Vec::new(),
-        }
+            prefix_parse_fns: HashMap::new(),
+            infix_parse_fns: HashMap::new(),
+        };
+
+        p.register_prefix(TokenType::Ident, PrefixParseFn::ParseIdentifier);
+
+        p
     }
 
     fn errors(&self) -> &Vec<String> {
@@ -30,6 +86,13 @@ impl<'a> Parser<'a> {
 
     fn next_token(&mut self) {
         self.cur_token = std::mem::replace(&mut self.peek_token, self.l.next_token());
+    }
+
+    fn parse_identifier(&self) -> ExpressionEnum {
+        ExpressionEnum::Identifier(Identifier {
+            token: self.cur_token.clone(),
+            value: self.cur_token.literal.clone(),
+        })
     }
 
     fn parse_program(&mut self) -> Program {
@@ -50,7 +113,7 @@ impl<'a> Parser<'a> {
         match self.cur_token.token_type {
             TokenType::Let => self.parse_let_statement(),
             TokenType::Return => self.parse_return_statement(),
-            _ => None,
+            _ => self.parse_expression_statement(),
         }
     }
 
@@ -98,6 +161,20 @@ impl<'a> Parser<'a> {
         }))
     }
 
+    fn parse_expression_statement(&mut self) -> Option<StatementEnum> {
+        let expr_token = self.cur_token.clone();
+        let expr = self.parse_expression(Precedence::Lowest);
+
+        if self.peek_token_is(TokenType::Semicolon) {
+            self.next_token();
+        }
+
+        Some(StatementEnum::ExpressionStatement(ExpressionStatement {
+            token: expr_token,
+            expression: expr,
+        }))
+    }
+
     fn expect_peek(&mut self, tt: TokenType) -> bool {
         if self.peek_token_is(tt) {
             self.next_token();
@@ -124,6 +201,22 @@ impl<'a> Parser<'a> {
             tt, self.peek_token.token_type
         );
         self.errors.push(msg);
+    }
+
+    fn register_prefix(&mut self, tt: TokenType, fnc: PrefixParseFn) {
+        self.prefix_parse_fns.insert(tt, fnc);
+    }
+
+    fn register_infix(&mut self, tt: TokenType, fnc: InfixParseFn) {
+        self.infix_parse_fns.insert(tt, fnc);
+    }
+
+    fn parse_expression(&self, precedence: Precedence) -> Option<ExpressionEnum> {
+        let prefix = self.prefix_parse_fns.get(&self.cur_token.token_type)?;
+
+        match prefix {
+            PrefixParseFn::ParseIdentifier => Some(self.parse_identifier()),
+        }
     }
 }
 
@@ -216,6 +309,53 @@ mod tests {
             } else {
                 panic!("Statement is not a return statement");
             }
+        }
+    }
+
+    #[test]
+    fn test_identifier_expr() {
+        let input = "foobar;".to_string();
+
+        let mut l = Lexer::new(input);
+        let mut p = Parser::new(&mut l);
+
+        let program = p.parse_program();
+        check_parser_errors(&p);
+
+        if program.statements.len() != 1 {
+            panic!(
+                "program.statements does not contain 1 statement. Got {}",
+                program.statements.len()
+            );
+        }
+
+        let stmt = &program.statements[0];
+
+        match stmt {
+            StatementEnum::ExpressionStatement(stmt) => {
+                if let Some(expr) = &stmt.expression {
+                    match expr {
+                        ExpressionEnum::Identifier(ident) => {
+                            assert_eq!(
+                                ident.value, "foobar",
+                                "ident.value not 'foobar'. Got {}",
+                                ident.value
+                            );
+                            assert_eq!(
+                                ident.token_literal(),
+                                "foobar",
+                                "ident.token_literal not 'foobar'. Got {}",
+                                ident.token_literal()
+                            );
+                        }
+                        other => panic!("exp not an Identifier. Got {}", other),
+                    }
+                }
+            }
+            other => panic!(
+                "program.statements[0] is not an ExpressionStatement. Got {}",
+                other
+            ),
         }
     }
 
