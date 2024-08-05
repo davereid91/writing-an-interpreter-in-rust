@@ -42,7 +42,7 @@ impl Ord for Precedence {
 
 impl PartialOrd for Precedence {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(&other))
+        Some(self.cmp(other))
     }
 }
 
@@ -188,11 +188,11 @@ impl<'a> Parser<'a> {
     }
 
     fn cur_token_is(&self, tt: TokenType) -> bool {
-        return self.cur_token.token_type == tt;
+        self.cur_token.token_type == tt
     }
 
     fn peek_token_is(&self, tt: TokenType) -> bool {
-        return self.peek_token.token_type == tt;
+        self.peek_token.token_type == tt
     }
 
     fn peek_error(&mut self, tt: TokenType) {
@@ -211,7 +211,7 @@ impl<'a> Parser<'a> {
         self.infix_parse_fns.insert(tt, fnc);
     }
 
-    fn parse_expression(&self, precedence: Precedence) -> Option<ExpressionEnum> {
+    fn parse_expression(&self, _precedence: Precedence) -> Option<ExpressionEnum> {
         let prefix = self.prefix_parse_fns.get(&self.cur_token.token_type)?;
 
         match prefix {
