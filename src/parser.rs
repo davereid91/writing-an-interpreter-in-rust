@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use crate::{
     ast::{
-        self, ExpressionEnum, ExpressionStatement, Identifier, LetStatement, Program,
-        ReturnStatement, StatementEnum,
+        self, ExpressionEnum, ExpressionStatement, Identifier, IntegerLiteral, LetStatement,
+        Program, ReturnStatement, StatementEnum,
     },
     lexer::Lexer,
     token::{Token, TokenType},
@@ -48,6 +48,7 @@ impl PartialOrd for Precedence {
 
 enum PrefixParseFn {
     ParseIdentifier,
+    ParseIntegerLiteral,
 }
 
 enum InfixParseFn {}
@@ -76,6 +77,7 @@ impl<'a> Parser<'a> {
         };
 
         p.register_prefix(TokenType::Ident, PrefixParseFn::ParseIdentifier);
+        p.register_prefix(TokenType::Int, PrefixParseFn::ParseIntegerLiteral);
 
         p
     }
@@ -211,11 +213,29 @@ impl<'a> Parser<'a> {
         self.infix_parse_fns.insert(tt, fnc);
     }
 
-    fn parse_expression(&self, _precedence: Precedence) -> Option<ExpressionEnum> {
+    fn parse_expression(&mut self, _precedence: Precedence) -> Option<ExpressionEnum> {
         let prefix = self.prefix_parse_fns.get(&self.cur_token.token_type)?;
 
         match prefix {
             PrefixParseFn::ParseIdentifier => Some(self.parse_identifier()),
+            PrefixParseFn::ParseIntegerLiteral => self.parse_integer_literal(),
+        }
+    }
+
+    fn parse_integer_literal(&mut self) -> Option<ExpressionEnum> {
+        let int_literal_token = self.cur_token.clone();
+        let value = self.cur_token.literal.parse::<i64>();
+
+        match value {
+            Ok(int) => Some(ExpressionEnum::IntegerLiteral(IntegerLiteral {
+                token: int_literal_token,
+                value: int,
+            })),
+            Err(_) => {
+                let msg = format!("could not parse {} as integer", self.cur_token.literal);
+                self.errors.push(msg);
+                None
+            }
         }
     }
 }
@@ -332,26 +352,71 @@ mod tests {
         let stmt = &program.statements[0];
 
         match stmt {
-            StatementEnum::ExpressionStatement(stmt) => {
-                if let Some(expr) = &stmt.expression {
-                    match expr {
-                        ExpressionEnum::Identifier(ident) => {
-                            assert_eq!(
-                                ident.value, "foobar",
-                                "ident.value not 'foobar'. Got {}",
-                                ident.value
-                            );
-                            assert_eq!(
-                                ident.token_literal(),
-                                "foobar",
-                                "ident.token_literal not 'foobar'. Got {}",
-                                ident.token_literal()
-                            );
-                        }
-                        other => panic!("exp not an Identifier. Got {}", other),
+            StatementEnum::ExpressionStatement(expr_stmt) => match &expr_stmt.expression {
+                Some(expr) => match expr {
+                    ExpressionEnum::Identifier(ident) => {
+                        assert_eq!(
+                            ident.value, "foobar",
+                            "ident.value not 'foobar'. Got {}",
+                            ident.value
+                        );
+                        assert_eq!(
+                            ident.token_literal(),
+                            "foobar",
+                            "ident.token_literal not 'foobar'. Got {}",
+                            ident.token_literal()
+                        );
                     }
-                }
-            }
+                    other => panic!("exp not an Identifier. Got {}", other),
+                },
+                None => panic!("expr_stmt.expression is empty"),
+            },
+            other => panic!(
+                "program.statements[0] is not an ExpressionStatement. Got {}",
+                other
+            ),
+        }
+    }
+
+    #[test]
+    fn test_integer_expr() {
+        let input = "5;".to_string();
+
+        let mut l = Lexer::new(input);
+        let mut p = Parser::new(&mut l);
+
+        let program = p.parse_program();
+        check_parser_errors(&p);
+
+        if program.statements.len() != 1 {
+            panic!(
+                "program.statements does not contain 1 statement. Got {}",
+                program.statements.len()
+            );
+        }
+
+        let stmt = &program.statements[0];
+
+        match stmt {
+            StatementEnum::ExpressionStatement(expr_stmt) => match &expr_stmt.expression {
+                Some(expr) => match expr {
+                    ExpressionEnum::IntegerLiteral(int_expr) => {
+                        assert_eq!(
+                            int_expr.value, 5,
+                            "int_expr.value not {}. Got {}",
+                            5, int_expr.value
+                        );
+                        assert_eq!(
+                            int_expr.token_literal(),
+                            "5",
+                            "ident.token_literal not '5'. Got {}",
+                            int_expr.token_literal()
+                        );
+                    }
+                    other => panic!("exp not an IntegerLiteral. Got {}", other),
+                },
+                None => panic!("expr_stmt.expression is empty"),
+            },
             other => panic!(
                 "program.statements[0] is not an ExpressionStatement. Got {}",
                 other

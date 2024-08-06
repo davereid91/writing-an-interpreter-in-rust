@@ -26,6 +26,7 @@ pub enum StatementEnum {
 
 pub enum ExpressionEnum {
     Identifier(Identifier),
+    IntegerLiteral(IntegerLiteral),
 }
 
 pub struct LetStatement {
@@ -47,6 +48,11 @@ pub struct ExpressionStatement {
 pub struct Identifier {
     pub token: Token,
     pub value: String,
+}
+
+pub struct IntegerLiteral {
+    pub token: Token,
+    pub value: i64,
 }
 
 impl Program {
@@ -113,6 +119,7 @@ impl Display for ExpressionEnum {
             "{}",
             match self {
                 ExpressionEnum::Identifier(idnt_expr) => idnt_expr.to_string(),
+                ExpressionEnum::IntegerLiteral(int_expr) => int_expr.to_string(),
             }
         )
     }
@@ -203,6 +210,24 @@ impl Node for Identifier {
 impl Display for Identifier {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.value)
+    }
+}
+
+impl Expression for IntegerLiteral {
+    fn expression_node(&self) {
+        todo!()
+    }
+}
+
+impl Node for IntegerLiteral {
+    fn token_literal(&self) -> String {
+        self.token.literal.clone()
+    }
+}
+
+impl Display for IntegerLiteral {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.token.literal)
     }
 }
 
