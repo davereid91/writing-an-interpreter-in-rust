@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use crate::{
     ast::{
         self, ExpressionEnum, ExpressionStatement, Identifier, IntegerLiteral, LetStatement,
-        Program, ReturnStatement, StatementEnum,
+        PrefixExpression, Program, ReturnStatement, StatementEnum,
     },
     lexer::Lexer,
     token::{Token, TokenType},
@@ -49,6 +49,7 @@ impl PartialOrd for Precedence {
 enum PrefixParseFn {
     ParseIdentifier,
     ParseIntegerLiteral,
+    ParsePrefixExpression,
 }
 
 enum InfixParseFn {}
@@ -78,6 +79,8 @@ impl<'a> Parser<'a> {
 
         p.register_prefix(TokenType::Ident, PrefixParseFn::ParseIdentifier);
         p.register_prefix(TokenType::Int, PrefixParseFn::ParseIntegerLiteral);
+        p.register_prefix(TokenType::Bang, PrefixParseFn::ParsePrefixExpression);
+        p.register_prefix(TokenType::Minus, PrefixParseFn::ParsePrefixExpression);
 
         p
     }
@@ -214,11 +217,18 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_expression(&mut self, _precedence: Precedence) -> Option<ExpressionEnum> {
-        let prefix = self.prefix_parse_fns.get(&self.cur_token.token_type)?;
+        let prefix = self.prefix_parse_fns.get(&self.cur_token.token_type);
 
         match prefix {
-            PrefixParseFn::ParseIdentifier => Some(self.parse_identifier()),
-            PrefixParseFn::ParseIntegerLiteral => self.parse_integer_literal(),
+            Some(prefix_parse_fn) => match prefix_parse_fn {
+                PrefixParseFn::ParseIdentifier => Some(self.parse_identifier()),
+                PrefixParseFn::ParseIntegerLiteral => self.parse_integer_literal(),
+                PrefixParseFn::ParsePrefixExpression => Some(self.parse_prefix_expression()),
+            },
+            None => {
+                self.no_prefix_parse_fn_error(self.cur_token.token_type);
+                None
+            }
         }
     }
 
@@ -237,6 +247,24 @@ impl<'a> Parser<'a> {
                 None
             }
         }
+    }
+
+    fn parse_prefix_expression(&mut self) -> ExpressionEnum {
+        let prefix_expr_token = self.cur_token.clone();
+        let operator = self.cur_token.literal.clone();
+
+        self.next_token();
+
+        ExpressionEnum::PrefixExpression(PrefixExpression {
+            token: prefix_expr_token,
+            operator,
+            right: Box::new(self.parse_expression(Precedence::Prefix)),
+        })
+    }
+
+    fn no_prefix_parse_fn_error(&mut self, tt: TokenType) {
+        let msg = format!("no prefix parse function for {tt:?} found");
+        self.errors.push(msg);
     }
 }
 
@@ -424,6 +452,52 @@ mod tests {
         }
     }
 
+    #[test]
+    fn parsing_prefix_expr() {
+        let tests = [("!5;", "!", 5), ("-15;", "-", 15)];
+
+        for test in tests {
+            let mut l = Lexer::new(test.0.to_string());
+            let mut p = Parser::new(&mut l);
+
+            let program = p.parse_program();
+            check_parser_errors(&p);
+
+            if program.statements.len() != 1 {
+                panic!(
+                    "program.statements does not contain 1 statement. Got {}",
+                    program.statements.len()
+                );
+            }
+
+            let stmt = &program.statements[0];
+
+            match stmt {
+                StatementEnum::ExpressionStatement(expr_stmt) => match &expr_stmt.expression {
+                    Some(expr) => match expr {
+                        ExpressionEnum::PrefixExpression(prefix_expr) => {
+                            assert_eq!(
+                                prefix_expr.operator, test.1,
+                                "prefix_expr.operator not '{}'. Got {}",
+                                test.1, prefix_expr.operator
+                            );
+
+                            if !test_integer_literal(&prefix_expr.right, test.2) {
+                                return;
+                            }
+                        }
+                        other => panic!("exp not an PrefixExpression. Got {}", other),
+                    },
+                    None => panic!("expr_stmt.expression is empty"),
+                },
+                other => panic!(
+                    "program.statements[0] is not an ExpressionStatement. Got {}",
+                    other
+                ),
+            }
+        }
+    }
+
     fn check_parser_errors(p: &Parser) {
         let errors = p.errors();
 
@@ -438,5 +512,37 @@ mod tests {
         }
 
         panic!("Failed with the errors above");
+    }
+
+    fn test_integer_literal(il: &Option<ExpressionEnum>, value: i64) -> bool {
+        match il {
+            Some(expr_enum) => match expr_enum {
+                ExpressionEnum::IntegerLiteral(il) => {
+                    if il.value != value {
+                        eprintln!("il not an IntegerLiteral. Got {}", il);
+                        return false;
+                    }
+
+                    if il.token_literal() != value.to_string() {
+                        eprintln!(
+                            "il.token_literal() not {}. Got {}",
+                            value,
+                            il.token_literal()
+                        );
+                        return false;
+                    }
+
+                    true
+                }
+                unknown => {
+                    eprintln!("il not an IntegerLiteral. Got {}", unknown);
+                    false
+                }
+            },
+            None => {
+                eprintln!("il not an ExpressionEnum. Got None");
+                false
+            }
+        }
     }
 }

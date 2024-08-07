@@ -27,6 +27,7 @@ pub enum StatementEnum {
 pub enum ExpressionEnum {
     Identifier(Identifier),
     IntegerLiteral(IntegerLiteral),
+    PrefixExpression(PrefixExpression),
 }
 
 pub struct LetStatement {
@@ -53,6 +54,12 @@ pub struct Identifier {
 pub struct IntegerLiteral {
     pub token: Token,
     pub value: i64,
+}
+
+pub struct PrefixExpression {
+    pub token: Token,
+    pub operator: String,
+    pub right: Box<Option<ExpressionEnum>>,
 }
 
 impl Program {
@@ -120,6 +127,7 @@ impl Display for ExpressionEnum {
             match self {
                 ExpressionEnum::Identifier(idnt_expr) => idnt_expr.to_string(),
                 ExpressionEnum::IntegerLiteral(int_expr) => int_expr.to_string(),
+                ExpressionEnum::PrefixExpression(prefix_expr) => prefix_expr.to_string(),
             }
         )
     }
@@ -187,11 +195,10 @@ impl Node for ExpressionStatement {
 
 impl Display for ExpressionStatement {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if let Some(value) = self.expression.as_ref() {
-            write!(f, "{}", value)?;
+        match self.expression.as_ref() {
+            Some(value) => write!(f, "{}", value),
+            None => write!(f, "None"),
         }
-
-        write!(f, "")
     }
 }
 
@@ -228,6 +235,32 @@ impl Node for IntegerLiteral {
 impl Display for IntegerLiteral {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.token.literal)
+    }
+}
+
+impl Expression for PrefixExpression {
+    fn expression_node(&self) {
+        todo!()
+    }
+}
+
+impl Node for PrefixExpression {
+    fn token_literal(&self) -> String {
+        self.token.literal.clone()
+    }
+}
+
+impl Display for PrefixExpression {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "(")?;
+        write!(f, "{}", self.operator)?;
+
+        match self.right.as_ref() {
+            Some(expr_enum) => write!(f, "{}", expr_enum)?,
+            None => write!(f, "None")?,
+        }
+
+        write!(f, ")")
     }
 }
 
@@ -268,49 +301,5 @@ mod tests {
             "program.to_string is wrong. Got: {}",
             program
         )
-        // let input = "
-        //     let x = 5;
-        //     let y = 10;
-        //     let foobar = 838383;
-        // "
-        // .to_string();
-        //
-        // let mut l = Lexer::new(input);
-        // let mut p = Parser::new(&mut l);
-        //
-        // let program = p.parse_program();
-        // check_parser_errors(&p);
-        //
-        // if program.statements.len() != 3 {
-        //     panic!(
-        //         "program.statements does not contain 3 statements. Got {}",
-        //         program.statements.len()
-        //     );
-        // }
-        //
-        // let tests = ["x", "y", "foobar"];
-        //
-        // for (i, &expected_identifier) in tests.iter().enumerate() {
-        //     let stmt = &program.statements[i];
-        //
-        //     if let StatementEnum::LetStatement(stmt) = stmt {
-        //         assert_eq!(
-        //             stmt.token_literal(), "let",
-        //             "Expected token literal to be 'let'"
-        //         );
-        //         assert_eq!(
-        //             stmt.name.value, expected_identifier,
-        //             "stmt.name.value not {}. Got {}",
-        //             expected_identifier, stmt.name.value
-        //         );
-        //         assert_eq!(
-        //             stmt.name.token.literal, expected_identifier,
-        //             "stmt.name.token.literal not {}. Got {}",
-        //             expected_identifier, stmt.name.value
-        //         );
-        //     } else {
-        //         panic!("Statement is not a let statement");
-        //     }
-        // }
     }
 }
