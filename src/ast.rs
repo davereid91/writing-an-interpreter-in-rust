@@ -28,6 +28,7 @@ pub enum ExpressionEnum {
     Identifier(Identifier),
     IntegerLiteral(IntegerLiteral),
     PrefixExpression(PrefixExpression),
+    InfixExpression(InfixExpression),
 }
 
 pub struct LetStatement {
@@ -58,6 +59,13 @@ pub struct IntegerLiteral {
 
 pub struct PrefixExpression {
     pub token: Token,
+    pub operator: String,
+    pub right: Box<Option<ExpressionEnum>>,
+}
+
+pub struct InfixExpression {
+    pub token: Token,
+    pub left: Box<Option<ExpressionEnum>>,
     pub operator: String,
     pub right: Box<Option<ExpressionEnum>>,
 }
@@ -128,6 +136,7 @@ impl Display for ExpressionEnum {
                 ExpressionEnum::Identifier(idnt_expr) => idnt_expr.to_string(),
                 ExpressionEnum::IntegerLiteral(int_expr) => int_expr.to_string(),
                 ExpressionEnum::PrefixExpression(prefix_expr) => prefix_expr.to_string(),
+                ExpressionEnum::InfixExpression(infix_expr) => infix_expr.to_string(),
             }
         )
     }
@@ -254,6 +263,37 @@ impl Display for PrefixExpression {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "(")?;
         write!(f, "{}", self.operator)?;
+
+        match self.right.as_ref() {
+            Some(expr_enum) => write!(f, "{}", expr_enum)?,
+            None => write!(f, "None")?,
+        }
+
+        write!(f, ")")
+    }
+}
+
+impl Expression for InfixExpression {
+    fn expression_node(&self) {
+        todo!()
+    }
+}
+
+impl Node for InfixExpression {
+    fn token_literal(&self) -> String {
+        self.token.literal.clone()
+    }
+}
+
+impl Display for InfixExpression {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "(")?;
+        match self.left.as_ref() {
+            Some(expr_enum) => write!(f, "{}", expr_enum)?,
+            None => write!(f, "None")?,
+        }
+
+        write!(f, " {} ", self.operator)?;
 
         match self.right.as_ref() {
             Some(expr_enum) => write!(f, "{}", expr_enum)?,

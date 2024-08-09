@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use crate::{
     ast::{
-        self, ExpressionEnum, ExpressionStatement, Identifier, IntegerLiteral, LetStatement,
-        PrefixExpression, Program, ReturnStatement, StatementEnum,
+        self, ExpressionEnum, ExpressionStatement, Identifier, InfixExpression, IntegerLiteral,
+        LetStatement, PrefixExpression, Program, ReturnStatement, StatementEnum,
     },
     lexer::Lexer,
     token::{Token, TokenType},
@@ -46,13 +46,27 @@ impl PartialOrd for Precedence {
     }
 }
 
+impl From<&TokenType> for Precedence {
+    fn from(tt: &TokenType) -> Self {
+        match tt {
+            TokenType::Eq | TokenType::NotEq => Self::Equals,
+            TokenType::Lt | TokenType::Gt => Self::LessGreater,
+            TokenType::Plus | TokenType::Minus => Self::Sum,
+            TokenType::Slash | TokenType::Asterisk => Self::Product,
+            _ => Self::Lowest,
+        }
+    }
+}
+
 enum PrefixParseFn {
     ParseIdentifier,
     ParseIntegerLiteral,
     ParsePrefixExpression,
 }
 
-enum InfixParseFn {}
+enum InfixParseFn {
+    ParseInfixExpression,
+}
 
 struct Parser<'a> {
     l: &'a mut Lexer,
@@ -81,6 +95,15 @@ impl<'a> Parser<'a> {
         p.register_prefix(TokenType::Int, PrefixParseFn::ParseIntegerLiteral);
         p.register_prefix(TokenType::Bang, PrefixParseFn::ParsePrefixExpression);
         p.register_prefix(TokenType::Minus, PrefixParseFn::ParsePrefixExpression);
+
+        p.register_infix(TokenType::Plus, InfixParseFn::ParseInfixExpression);
+        p.register_infix(TokenType::Minus, InfixParseFn::ParseInfixExpression);
+        p.register_infix(TokenType::Slash, InfixParseFn::ParseInfixExpression);
+        p.register_infix(TokenType::Asterisk, InfixParseFn::ParseInfixExpression);
+        p.register_infix(TokenType::Eq, InfixParseFn::ParseInfixExpression);
+        p.register_infix(TokenType::NotEq, InfixParseFn::ParseInfixExpression);
+        p.register_infix(TokenType::Lt, InfixParseFn::ParseInfixExpression);
+        p.register_infix(TokenType::Gt, InfixParseFn::ParseInfixExpression);
 
         p
     }
@@ -168,7 +191,7 @@ impl<'a> Parser<'a> {
 
     fn parse_expression_statement(&mut self) -> Option<StatementEnum> {
         let expr_token = self.cur_token.clone();
-        let expr = self.parse_expression(Precedence::Lowest);
+        let expr = self.parse_expression(Precedence::Lowest.enum_index());
 
         if self.peek_token_is(TokenType::Semicolon) {
             self.next_token();
@@ -208,6 +231,14 @@ impl<'a> Parser<'a> {
         self.errors.push(msg);
     }
 
+    fn peek_precedence(&self) -> u8 {
+        Precedence::from(&self.peek_token.token_type).enum_index()
+    }
+
+    fn cur_precedence(&self) -> u8 {
+        Precedence::from(&self.cur_token.token_type).enum_index()
+    }
+
     fn register_prefix(&mut self, tt: TokenType, fnc: PrefixParseFn) {
         self.prefix_parse_fns.insert(tt, fnc);
     }
@@ -216,10 +247,10 @@ impl<'a> Parser<'a> {
         self.infix_parse_fns.insert(tt, fnc);
     }
 
-    fn parse_expression(&mut self, _precedence: Precedence) -> Option<ExpressionEnum> {
+    fn parse_expression(&mut self, precedence: u8) -> Option<ExpressionEnum> {
         let prefix = self.prefix_parse_fns.get(&self.cur_token.token_type);
 
-        match prefix {
+        let mut left_expr = match prefix {
             Some(prefix_parse_fn) => match prefix_parse_fn {
                 PrefixParseFn::ParseIdentifier => Some(self.parse_identifier()),
                 PrefixParseFn::ParseIntegerLiteral => self.parse_integer_literal(),
@@ -227,9 +258,23 @@ impl<'a> Parser<'a> {
             },
             None => {
                 self.no_prefix_parse_fn_error(self.cur_token.token_type);
-                None
+                return None;
             }
+        };
+
+        while !self.peek_token_is(TokenType::Semicolon) && precedence < self.peek_precedence() {
+            let infix = self.infix_parse_fns.get(&self.peek_token.token_type);
+
+            if infix.is_none() {
+                return left_expr;
+            }
+
+            self.next_token();
+
+            left_expr = Some(self.parse_infix_expression(left_expr))
         }
+
+        left_expr
     }
 
     fn parse_integer_literal(&mut self) -> Option<ExpressionEnum> {
@@ -258,7 +303,22 @@ impl<'a> Parser<'a> {
         ExpressionEnum::PrefixExpression(PrefixExpression {
             token: prefix_expr_token,
             operator,
-            right: Box::new(self.parse_expression(Precedence::Prefix)),
+            right: Box::new(self.parse_expression(Precedence::Prefix.enum_index())),
+        })
+    }
+
+    fn parse_infix_expression(&mut self, left: Option<ExpressionEnum>) -> ExpressionEnum {
+        let infix_expr_token = self.cur_token.clone();
+        let operator = self.cur_token.literal.clone();
+        let precedence = self.cur_precedence();
+
+        self.next_token();
+
+        ExpressionEnum::InfixExpression(InfixExpression {
+            token: infix_expr_token,
+            left: Box::new(left),
+            operator,
+            right: Box::new(self.parse_expression(precedence)),
         })
     }
 
@@ -454,10 +514,27 @@ mod tests {
 
     #[test]
     fn parsing_prefix_expr() {
-        let tests = [("!5;", "!", 5), ("-15;", "-", 15)];
+        struct PrefixTests<'a> {
+            input: &'a str,
+            operator: &'a str,
+            integer_value: i64,
+        }
+
+        let tests = [
+            PrefixTests {
+                input: "!5;",
+                operator: "!",
+                integer_value: 5,
+            },
+            PrefixTests {
+                input: "-15;",
+                operator: "-",
+                integer_value: 15,
+            },
+        ];
 
         for test in tests {
-            let mut l = Lexer::new(test.0.to_string());
+            let mut l = Lexer::new(test.input.to_string());
             let mut p = Parser::new(&mut l);
 
             let program = p.parse_program();
@@ -477,12 +554,12 @@ mod tests {
                     Some(expr) => match expr {
                         ExpressionEnum::PrefixExpression(prefix_expr) => {
                             assert_eq!(
-                                prefix_expr.operator, test.1,
+                                prefix_expr.operator, test.operator,
                                 "prefix_expr.operator not '{}'. Got {}",
-                                test.1, prefix_expr.operator
+                                test.operator, prefix_expr.operator
                             );
 
-                            if !test_integer_literal(&prefix_expr.right, test.2) {
+                            if !test_integer_literal(&prefix_expr.right, test.integer_value) {
                                 return;
                             }
                         }
@@ -495,6 +572,182 @@ mod tests {
                     other
                 ),
             }
+        }
+    }
+
+    #[test]
+    fn parsing_infix_expr() {
+        struct InfixTests<'a> {
+            input: &'a str,
+            left_value: i64,
+            operator: &'a str,
+            right_value: i64,
+        }
+
+        let tests = [
+            InfixTests {
+                input: "5 + 5;",
+                left_value: 5,
+                operator: "+",
+                right_value: 5,
+            },
+            InfixTests {
+                input: "5 - 5;",
+                left_value: 5,
+                operator: "-",
+                right_value: 5,
+            },
+            InfixTests {
+                input: "5 * 5;",
+                left_value: 5,
+                operator: "*",
+                right_value: 5,
+            },
+            InfixTests {
+                input: "5 / 5;",
+                left_value: 5,
+                operator: "/",
+                right_value: 5,
+            },
+            InfixTests {
+                input: "5 > 5;",
+                left_value: 5,
+                operator: ">",
+                right_value: 5,
+            },
+            InfixTests {
+                input: "5 < 5;",
+                left_value: 5,
+                operator: "<",
+                right_value: 5,
+            },
+            InfixTests {
+                input: "5 == 5;",
+                left_value: 5,
+                operator: "==",
+                right_value: 5,
+            },
+            InfixTests {
+                input: "5 != 5;",
+                left_value: 5,
+                operator: "!=",
+                right_value: 5,
+            },
+        ];
+
+        for test in tests {
+            let mut l = Lexer::new(test.input.to_string());
+            let mut p = Parser::new(&mut l);
+
+            let program = p.parse_program();
+            check_parser_errors(&p);
+
+            if program.statements.len() != 1 {
+                panic!(
+                    "program.statements does not contain 1 statement. Got {}",
+                    program.statements.len()
+                );
+            }
+
+            let stmt = &program.statements[0];
+
+            match stmt {
+                StatementEnum::ExpressionStatement(expr_stmt) => match &expr_stmt.expression {
+                    Some(expr) => match expr {
+                        ExpressionEnum::InfixExpression(infix_expr) => {
+                            if !test_integer_literal(&infix_expr.left, test.left_value) {
+                                return;
+                            }
+
+                            assert_eq!(
+                                infix_expr.operator, test.operator,
+                                "infix_expr.operator not '{}'. Got {}",
+                                test.operator, infix_expr.operator
+                            );
+
+                            if !test_integer_literal(&infix_expr.right, test.right_value) {
+                                return;
+                            }
+                        }
+                        other => panic!("exp not an InfixExpression. Got {}", other),
+                    },
+                    None => panic!("expr_stmt.expression is empty"),
+                },
+                other => panic!(
+                    "program.statements[0] is not an ExpressionStatement. Got {}",
+                    other
+                ),
+            }
+        }
+    }
+
+    #[test]
+    fn operator_precedence_parsing() {
+        struct Tests<'a> {
+            input: &'a str,
+            expected: &'a str,
+        }
+
+        let tests = [
+            Tests {
+                input: "-a * b",
+                expected: "((-a) * b)",
+            },
+            Tests {
+                input: "!-a",
+                expected: "(!(-a))",
+            },
+            Tests {
+                input: "a + b + c",
+                expected: "((a + b) + c)",
+            },
+            Tests {
+                input: "a + b - c",
+                expected: "((a + b) - c)",
+            },
+            Tests {
+                input: "a * b * c",
+                expected: "((a * b) * c)",
+            },
+            Tests {
+                input: "a * b / c",
+                expected: "((a * b) / c)",
+            },
+            Tests {
+                input: "a + b / c",
+                expected: "(a + (b / c))",
+            },
+            Tests {
+                input: "a + b * c + d / e - f",
+                expected: "(((a + (b * c)) + (d / e)) - f)",
+            },
+            Tests {
+                input: "3 + 4; -5 * 5",
+                expected: "(3 + 4)((-5) * 5)",
+            },
+            Tests {
+                input: "5 > 4 == 3 < 4",
+                expected: "((5 > 4) == (3 < 4))",
+            },
+            Tests {
+                input: "5 < 4 != 3 > 4",
+                expected: "((5 < 4) != (3 > 4))",
+            },
+            Tests {
+                input: "3 + 4 * 5 == 3 * 1 + 4 * 5",
+                expected: "((3 + (4 * 5)) == ((3 * 1) + (4 * 5)))",
+            },
+        ];
+
+        for test in tests {
+            let mut l = Lexer::new(test.input.to_string());
+            let mut p = Parser::new(&mut l);
+
+            let program = p.parse_program();
+            check_parser_errors(&p);
+
+            let actual = program.to_string();
+            assert_eq!(actual, test.expected)
         }
     }
 
