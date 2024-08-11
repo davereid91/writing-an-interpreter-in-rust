@@ -24,6 +24,7 @@ pub enum StatementEnum {
     ExpressionStatement(ExpressionStatement),
 }
 
+#[derive(Debug)]
 pub enum ExpressionEnum {
     Identifier(Identifier),
     IntegerLiteral(IntegerLiteral),
@@ -47,22 +48,26 @@ pub struct ExpressionStatement {
     pub expression: Option<ExpressionEnum>,
 }
 
+#[derive(Debug)]
 pub struct Identifier {
     pub token: Token,
     pub value: String,
 }
 
+#[derive(Debug)]
 pub struct IntegerLiteral {
     pub token: Token,
     pub value: i64,
 }
 
+#[derive(Debug)]
 pub struct PrefixExpression {
     pub token: Token,
     pub operator: String,
     pub right: Box<Option<ExpressionEnum>>,
 }
 
+#[derive(Debug)]
 pub struct InfixExpression {
     pub token: Token,
     pub left: Box<Option<ExpressionEnum>>,

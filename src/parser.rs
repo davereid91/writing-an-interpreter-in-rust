@@ -330,11 +330,70 @@ impl<'a> Parser<'a> {
 
 #[cfg(test)]
 mod tests {
+    use std::any::Any;
+
     use ast::Node;
 
     use crate::ast::StatementEnum;
 
     use super::*;
+
+    // #[test]
+    // fn test_let_statements() {
+    //     struct Test<'a> {
+    //         input: &'a str,
+    //         expected_identifier: &'a str,
+    //         expected_value: &'a dyn Any,
+    //     }
+    //
+    //     let tests = [
+    //         Test {
+    //             input: "let x = 5;",
+    //             expected_identifier: "x",
+    //             expected_value: &5,
+    //         },
+    //         Test {
+    //             input: "let y = 10;",
+    //             expected_identifier: "y",
+    //             expected_value: &10,
+    //         },
+    //         Test {
+    //             input: "let foobar = 838383;",
+    //             expected_identifier: "foobar",
+    //             expected_value: &838383,
+    //         },
+    //     ];
+    //
+    //     for test in tests {
+    //         let mut l = Lexer::new(test.input.to_string());
+    //         let mut p = Parser::new(&mut l);
+    //
+    //         let program = p.parse_program();
+    //         check_parser_errors(&p);
+    //
+    //         if program.statements.len() != 1 {
+    //             panic!(
+    //                 "program.statements does not contain 1 statements. Got {}",
+    //                 program.statements.len()
+    //             );
+    //         }
+    //
+    //         let stmt = &program.statements[0];
+    //
+    //         match &program.statements[0] {
+    //             StatementEnum::LetStatement(let_stmt) => {
+    //                 if !test_let_statement(stmt, test.expected_identifier) {
+    //                     panic!("Failed on test_let_statement");
+    //                 }
+    //
+    //                 if !test_literal_expr(&let_stmt.value, test.expected_value) {
+    //                     panic!("Failed on test_literal_expr");
+    //                 }
+    //             }
+    //             _ => panic!("program.statements[0] is not a LetStatement"),
+    //         }
+    //     }
+    // }
 
     #[test]
     fn test_let_statements() {
@@ -517,19 +576,19 @@ mod tests {
         struct PrefixTests<'a> {
             input: &'a str,
             operator: &'a str,
-            integer_value: i64,
+            value: &'a dyn Any,
         }
 
         let tests = [
             PrefixTests {
                 input: "!5;",
                 operator: "!",
-                integer_value: 5,
+                value: &5,
             },
             PrefixTests {
                 input: "-15;",
                 operator: "-",
-                integer_value: 15,
+                value: &15,
             },
         ];
 
@@ -559,9 +618,10 @@ mod tests {
                                 test.operator, prefix_expr.operator
                             );
 
-                            if !test_integer_literal(&prefix_expr.right, test.integer_value) {
-                                return;
-                            }
+                            assert!(
+                                test_literal_expr(&prefix_expr.right, test.value),
+                                "Not a valid literal_expr"
+                            );
                         }
                         other => panic!("exp not an PrefixExpression. Got {}", other),
                     },
@@ -579,59 +639,59 @@ mod tests {
     fn parsing_infix_expr() {
         struct InfixTests<'a> {
             input: &'a str,
-            left_value: i64,
+            left_value: &'a dyn Any,
             operator: &'a str,
-            right_value: i64,
+            right_value: &'a dyn Any,
         }
 
         let tests = [
             InfixTests {
                 input: "5 + 5;",
-                left_value: 5,
+                left_value: &5,
                 operator: "+",
-                right_value: 5,
+                right_value: &5,
             },
             InfixTests {
                 input: "5 - 5;",
-                left_value: 5,
+                left_value: &5,
                 operator: "-",
-                right_value: 5,
+                right_value: &5,
             },
             InfixTests {
                 input: "5 * 5;",
-                left_value: 5,
+                left_value: &5,
                 operator: "*",
-                right_value: 5,
+                right_value: &5,
             },
             InfixTests {
                 input: "5 / 5;",
-                left_value: 5,
+                left_value: &5,
                 operator: "/",
-                right_value: 5,
+                right_value: &5,
             },
             InfixTests {
                 input: "5 > 5;",
-                left_value: 5,
+                left_value: &5,
                 operator: ">",
-                right_value: 5,
+                right_value: &5,
             },
             InfixTests {
                 input: "5 < 5;",
-                left_value: 5,
+                left_value: &5,
                 operator: "<",
-                right_value: 5,
+                right_value: &5,
             },
             InfixTests {
                 input: "5 == 5;",
-                left_value: 5,
+                left_value: &5,
                 operator: "==",
-                right_value: 5,
+                right_value: &5,
             },
             InfixTests {
                 input: "5 != 5;",
-                left_value: 5,
+                left_value: &5,
                 operator: "!=",
-                right_value: 5,
+                right_value: &5,
             },
         ];
 
@@ -652,30 +712,20 @@ mod tests {
             let stmt = &program.statements[0];
 
             match stmt {
-                StatementEnum::ExpressionStatement(expr_stmt) => match &expr_stmt.expression {
-                    Some(expr) => match expr {
-                        ExpressionEnum::InfixExpression(infix_expr) => {
-                            if !test_integer_literal(&infix_expr.left, test.left_value) {
-                                return;
-                            }
-
-                            assert_eq!(
-                                infix_expr.operator, test.operator,
-                                "infix_expr.operator not '{}'. Got {}",
-                                test.operator, infix_expr.operator
-                            );
-
-                            if !test_integer_literal(&infix_expr.right, test.right_value) {
-                                return;
-                            }
-                        }
-                        other => panic!("exp not an InfixExpression. Got {}", other),
-                    },
-                    None => panic!("expr_stmt.expression is empty"),
-                },
-                other => panic!(
-                    "program.statements[0] is not an ExpressionStatement. Got {}",
-                    other
+                StatementEnum::ExpressionStatement(expr_stmt) => {
+                    assert!(
+                        test_infix_expr(
+                            &expr_stmt.expression,
+                            test.left_value,
+                            test.operator,
+                            test.right_value
+                        ),
+                        "Not a valid infix_expr"
+                    );
+                }
+                unknown => panic!(
+                    "program.statements[0] is not an expression statement. Got {}",
+                    unknown
                 ),
             }
         }
@@ -767,6 +817,43 @@ mod tests {
         panic!("Failed with the errors above");
     }
 
+    fn test_let_statement(expr_stmt: &StatementEnum, name: &str) -> bool {
+        match expr_stmt {
+            StatementEnum::LetStatement(let_stmt) => {
+                if let_stmt.token_literal() != "let" {
+                    eprintln!(
+                        "let_stmt.token_literal() not 'let' Got {}",
+                        let_stmt.token_literal()
+                    );
+                    return false;
+                }
+
+                if let_stmt.name.value != name {
+                    eprintln!(
+                        "let_stmt.name.value not {}. Got {}",
+                        name, let_stmt.name.value
+                    );
+                    return false;
+                }
+
+                if let_stmt.name.token_literal() != name {
+                    eprintln!(
+                        "let_stmt.token_literal() not {}. Got {}",
+                        name,
+                        let_stmt.name.token_literal()
+                    );
+                    return false;
+                }
+
+                true
+            }
+            unknown => {
+                eprintln!("expr_stmt not a LetStatement. Got {}", unknown);
+                false
+            }
+        }
+    }
+
     fn test_integer_literal(il: &Option<ExpressionEnum>, value: i64) -> bool {
         match il {
             Some(expr_enum) => match expr_enum {
@@ -797,5 +884,94 @@ mod tests {
                 false
             }
         }
+    }
+
+    fn test_infix_expr(
+        expr: &Option<ExpressionEnum>,
+        left: &dyn Any,
+        operator: &str,
+        right: &dyn Any,
+    ) -> bool {
+        match expr {
+            Some(expr_enum) => match expr_enum {
+                ExpressionEnum::InfixExpression(infix_expr) => {
+                    if !test_literal_expr(&infix_expr.left, left) {
+                        return false;
+                    }
+
+                    if infix_expr.operator != operator {
+                        eprintln!(
+                            "infix_expr.operator is not {}. Got {}",
+                            operator, infix_expr.operator
+                        );
+                        return false;
+                    }
+
+                    if !test_literal_expr(&infix_expr.right, right) {
+                        return false;
+                    }
+
+                    true
+                }
+                unknown => {
+                    eprintln!("infix_expr not an InfixExpression. Got {}", unknown);
+                    false
+                }
+            },
+            None => {
+                eprintln!("infix_expr not an ExpressionEnum. Got None");
+                false
+            }
+        }
+    }
+
+    fn test_identifier(ident: &Option<ExpressionEnum>, value: &str) -> bool {
+        match ident {
+            Some(expr_enum) => match expr_enum {
+                ExpressionEnum::Identifier(ident) => {
+                    if ident.value != value {
+                        eprintln!("ident not {}. Got {}", value, ident.value);
+                        return false;
+                    }
+
+                    if ident.token_literal() != value {
+                        eprintln!(
+                            "ident.token_literal() not {}. Got {}",
+                            value,
+                            ident.token_literal()
+                        );
+                        return false;
+                    }
+
+                    true
+                }
+                unknown => {
+                    eprintln!("ident not an Identifier. Got {}", unknown);
+                    false
+                }
+            },
+            None => {
+                eprintln!("ident not an ExpressionEnum. Got None");
+                false
+            }
+        }
+    }
+
+    fn test_literal_expr(expr: &Option<ExpressionEnum>, expected: &dyn Any) -> bool {
+        if let Some(int_val) = expected.downcast_ref::<i32>() {
+            return test_integer_literal(expr, *int_val as i64);
+        }
+
+        if let Some(int_val) = expected.downcast_ref::<i64>() {
+            return test_integer_literal(expr, *int_val);
+        }
+
+        if let Some(str_val) = expected.downcast_ref::<String>() {
+            return test_identifier(expr, str_val);
+        }
+
+        eprintln!("type of expr not handled. Got {:?}", expr);
+
+        false
     }
 }
