@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use crate::{
     ast::{
-        self, ExpressionEnum, ExpressionStatement, Identifier, InfixExpression, IntegerLiteral,
-        LetStatement, PrefixExpression, Program, ReturnStatement, StatementEnum,
+        self, BooleanExpression, ExpressionEnum, ExpressionStatement, Identifier, InfixExpression,
+        IntegerLiteral, LetStatement, PrefixExpression, Program, ReturnStatement, StatementEnum,
     },
     lexer::Lexer,
     token::{Token, TokenType},
@@ -62,6 +62,7 @@ enum PrefixParseFn {
     ParseIdentifier,
     ParseIntegerLiteral,
     ParsePrefixExpression,
+    ParseBoolean,
 }
 
 enum InfixParseFn {
@@ -95,6 +96,8 @@ impl<'a> Parser<'a> {
         p.register_prefix(TokenType::Int, PrefixParseFn::ParseIntegerLiteral);
         p.register_prefix(TokenType::Bang, PrefixParseFn::ParsePrefixExpression);
         p.register_prefix(TokenType::Minus, PrefixParseFn::ParsePrefixExpression);
+        p.register_prefix(TokenType::True, PrefixParseFn::ParseBoolean);
+        p.register_prefix(TokenType::False, PrefixParseFn::ParseBoolean);
 
         p.register_infix(TokenType::Plus, InfixParseFn::ParseInfixExpression);
         p.register_infix(TokenType::Minus, InfixParseFn::ParseInfixExpression);
@@ -255,6 +258,7 @@ impl<'a> Parser<'a> {
                 PrefixParseFn::ParseIdentifier => Some(self.parse_identifier()),
                 PrefixParseFn::ParseIntegerLiteral => self.parse_integer_literal(),
                 PrefixParseFn::ParsePrefixExpression => Some(self.parse_prefix_expression()),
+                PrefixParseFn::ParseBoolean => Some(self.parse_boolean()),
             },
             None => {
                 self.no_prefix_parse_fn_error(self.cur_token.token_type);
@@ -304,6 +308,13 @@ impl<'a> Parser<'a> {
             token: prefix_expr_token,
             operator,
             right: Box::new(self.parse_expression(Precedence::Prefix.enum_index())),
+        })
+    }
+
+    fn parse_boolean(&self) -> ExpressionEnum {
+        ExpressionEnum::BooleanExpression(BooleanExpression {
+            token: self.cur_token.clone(),
+            value: self.cur_token_is(TokenType::True),
         })
     }
 
@@ -572,6 +583,59 @@ mod tests {
     }
 
     #[test]
+    fn test_boolean_expr() {
+        struct Test {
+            input: String,
+            expected_bool: bool,
+        }
+
+        let tests = [
+            Test {
+                input: "true;".to_string(),
+                expected_bool: true,
+            },
+            Test {
+                input: "false;".to_string(),
+                expected_bool: false,
+            },
+        ];
+
+        for test in tests {
+            let mut l = Lexer::new(test.input);
+            let mut p = Parser::new(&mut l);
+
+            let program = p.parse_program();
+            check_parser_errors(&p);
+
+            if program.statements.len() != 1 {
+                panic!(
+                    "program.statements does not contain 1 statement. Got {}",
+                    program.statements.len()
+                );
+            }
+
+            let stmt = &program.statements[0];
+
+            match stmt {
+                StatementEnum::ExpressionStatement(expr_stmt) => match &expr_stmt.expression {
+                    Some(expr_enum) => match expr_enum {
+                        ExpressionEnum::BooleanExpression(bool_expr) => {
+                            assert_eq!(
+                                bool_expr.value, test.expected_bool,
+                                "bool_expr.value is not {}. Got {}",
+                                test.expected_bool, bool_expr.value
+                            );
+                        }
+                        _ => panic!("expr_enum is not a boolean expression"),
+                    },
+                    None => panic!("expr_stmt.expression is None"),
+                },
+                _ => panic!("program.statements[0] is not an ExpressionStatement"),
+            };
+        }
+    }
+
+    #[test]
     fn parsing_prefix_expr() {
         struct PrefixTests<'a> {
             input: &'a str,
@@ -589,6 +653,16 @@ mod tests {
                 input: "-15;",
                 operator: "-",
                 value: &15,
+            },
+            PrefixTests {
+                input: "!true;",
+                operator: "!",
+                value: &true,
+            },
+            PrefixTests {
+                input: "!false",
+                operator: "!",
+                value: &false,
             },
         ];
 
@@ -693,6 +767,24 @@ mod tests {
                 operator: "!=",
                 right_value: &5,
             },
+            InfixTests {
+                input: "true == true",
+                left_value: &true,
+                operator: "==",
+                right_value: &true,
+            },
+            InfixTests {
+                input: "true != false",
+                left_value: &true,
+                operator: "!=",
+                right_value: &false,
+            },
+            InfixTests {
+                input: "false == false",
+                left_value: &false,
+                operator: "==",
+                right_value: &false,
+            },
         ];
 
         for test in tests {
@@ -786,6 +878,22 @@ mod tests {
             Tests {
                 input: "3 + 4 * 5 == 3 * 1 + 4 * 5",
                 expected: "((3 + (4 * 5)) == ((3 * 1) + (4 * 5)))",
+            },
+            Tests {
+                input: "true",
+                expected: "true",
+            },
+            Tests {
+                input: "false",
+                expected: "false",
+            },
+            Tests {
+                input: "3 > 5 == false",
+                expected: "((3 > 5) == false)",
+            },
+            Tests {
+                input: "3 < 5 == true",
+                expected: "((3 < 5) == true)",
             },
         ];
 
@@ -886,6 +994,38 @@ mod tests {
         }
     }
 
+    fn test_boolean_literal(bo: &Option<ExpressionEnum>, value: bool) -> bool {
+        match bo {
+            Some(expr_enum) => match expr_enum {
+                ExpressionEnum::BooleanExpression(bo) => {
+                    if bo.value != value {
+                        eprintln!("bo not an Boolean. Got {}", bo);
+                        return false;
+                    }
+
+                    if bo.token_literal() != value.to_string() {
+                        eprintln!(
+                            "bo.token_literal() not {}. Got {}",
+                            value,
+                            bo.token_literal()
+                        );
+                        return false;
+                    }
+
+                    true
+                }
+                unknown => {
+                    eprintln!("bl not an Boolean. Got {}", unknown);
+                    false
+                }
+            },
+            None => {
+                eprintln!("bl not an ExpressionEnum. Got None");
+                false
+            }
+        }
+    }
+
     fn test_infix_expr(
         expr: &Option<ExpressionEnum>,
         left: &dyn Any,
@@ -968,6 +1108,10 @@ mod tests {
 
         if let Some(str_val) = expected.downcast_ref::<String>() {
             return test_identifier(expr, str_val);
+        }
+
+        if let Some(bool_val) = expected.downcast_ref::<bool>() {
+            return test_boolean_literal(expr, *bool_val);
         }
 
         eprintln!("type of expr not handled. Got {:?}", expr);

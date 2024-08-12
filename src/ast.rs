@@ -30,6 +30,7 @@ pub enum ExpressionEnum {
     IntegerLiteral(IntegerLiteral),
     PrefixExpression(PrefixExpression),
     InfixExpression(InfixExpression),
+    BooleanExpression(BooleanExpression),
 }
 
 pub struct LetStatement {
@@ -73,6 +74,12 @@ pub struct InfixExpression {
     pub left: Box<Option<ExpressionEnum>>,
     pub operator: String,
     pub right: Box<Option<ExpressionEnum>>,
+}
+
+#[derive(Debug)]
+pub struct BooleanExpression {
+    pub token: Token,
+    pub value: bool,
 }
 
 impl Program {
@@ -142,6 +149,7 @@ impl Display for ExpressionEnum {
                 ExpressionEnum::IntegerLiteral(int_expr) => int_expr.to_string(),
                 ExpressionEnum::PrefixExpression(prefix_expr) => prefix_expr.to_string(),
                 ExpressionEnum::InfixExpression(infix_expr) => infix_expr.to_string(),
+                ExpressionEnum::BooleanExpression(boolean_expr) => boolean_expr.to_string(),
             }
         )
     }
@@ -306,6 +314,24 @@ impl Display for InfixExpression {
         }
 
         write!(f, ")")
+    }
+}
+
+impl Expression for BooleanExpression {
+    fn expression_node(&self) {
+        todo!()
+    }
+}
+
+impl Node for BooleanExpression {
+    fn token_literal(&self) -> String {
+        self.token.literal.clone()
+    }
+}
+
+impl Display for BooleanExpression {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.token.literal)
     }
 }
 
