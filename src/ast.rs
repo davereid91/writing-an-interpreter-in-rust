@@ -58,7 +58,7 @@ pub struct ExpressionStatement {
 #[derive(Debug)]
 pub struct BlockStatement {
     pub token: Token,
-    pub statements: Vec<ExpressionStatement>,
+    pub statements: Vec<StatementEnum>,
 }
 
 #[derive(Debug)]

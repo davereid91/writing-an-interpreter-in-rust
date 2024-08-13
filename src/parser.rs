@@ -2,8 +2,9 @@ use std::collections::HashMap;
 
 use crate::{
     ast::{
-        self, BooleanExpression, ExpressionEnum, ExpressionStatement, Identifier, InfixExpression,
-        IntegerLiteral, LetStatement, PrefixExpression, Program, ReturnStatement, StatementEnum,
+        self, BlockStatement, BooleanExpression, ExpressionEnum, ExpressionStatement, Identifier,
+        IfExpression, InfixExpression, IntegerLiteral, LetStatement, PrefixExpression, Program,
+        ReturnStatement, StatementEnum,
     },
     lexer::Lexer,
     token::{Token, TokenType},
@@ -64,6 +65,7 @@ enum PrefixParseFn {
     ParsePrefixExpression,
     ParseBoolean,
     ParseGroupedExpression,
+    ParseIfExpression,
 }
 
 enum InfixParseFn {
@@ -100,6 +102,7 @@ impl<'a> Parser<'a> {
         p.register_prefix(TokenType::True, PrefixParseFn::ParseBoolean);
         p.register_prefix(TokenType::False, PrefixParseFn::ParseBoolean);
         p.register_prefix(TokenType::LParen, PrefixParseFn::ParseGroupedExpression);
+        p.register_prefix(TokenType::If, PrefixParseFn::ParseIfExpression);
 
         p.register_infix(TokenType::Plus, InfixParseFn::ParseInfixExpression);
         p.register_infix(TokenType::Minus, InfixParseFn::ParseInfixExpression);
@@ -262,6 +265,7 @@ impl<'a> Parser<'a> {
                 PrefixParseFn::ParsePrefixExpression => Some(self.parse_prefix_expression()),
                 PrefixParseFn::ParseBoolean => Some(self.parse_boolean()),
                 PrefixParseFn::ParseGroupedExpression => self.parse_grouped_expression(),
+                PrefixParseFn::ParseIfExpression => self.parse_if_expression(),
             },
             None => {
                 self.no_prefix_parse_fn_error(self.cur_token.token_type);
@@ -346,6 +350,66 @@ impl<'a> Parser<'a> {
         }
 
         exp
+    }
+
+    fn parse_if_expression(&mut self) -> Option<ExpressionEnum> {
+        let if_token = self.cur_token.clone();
+
+        if !self.expect_peek(TokenType::LParen) {
+            return None;
+        }
+
+        self.next_token();
+
+        let condition = self.parse_expression(Precedence::Lowest.enum_index());
+
+        if !self.expect_peek(TokenType::RParen) {
+            return None;
+        }
+
+        if !self.expect_peek(TokenType::LBrace) {
+            return None;
+        }
+
+        let consequence = self.parse_block_statement();
+        let mut alternative = None;
+
+        if self.peek_token_is(TokenType::Else) {
+            self.next_token();
+
+            if !self.expect_peek(TokenType::LBrace) {
+                return None;
+            }
+
+            alternative = Some(self.parse_block_statement())
+        }
+
+        Some(ExpressionEnum::If(IfExpression {
+            token: if_token,
+            condition: Box::new(condition),
+            consequence,
+            alternative,
+        }))
+    }
+
+    fn parse_block_statement(&mut self) -> BlockStatement {
+        let block_token = self.cur_token.clone();
+        let mut statements = Vec::new();
+
+        self.next_token();
+
+        while !self.cur_token_is(TokenType::RBrace) && !self.cur_token_is(TokenType::Eof) {
+            if let Some(stmt) = self.parse_statement() {
+                statements.push(stmt);
+            }
+
+            self.next_token();
+        }
+
+        BlockStatement {
+            token: block_token,
+            statements,
+        }
     }
 
     fn no_prefix_parse_fn_error(&mut self, tt: TokenType) {
@@ -966,16 +1030,15 @@ mod tests {
             StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
                 Some(expr_enum) => match expr_enum {
                     ExpressionEnum::If(if_expr) => {
-                        assert!(
-                            test_infix_expr(&if_expr.condition, &"x", "<", &"y"),
-                            "Not a valid infix_expr"
-                        );
+                        assert!(test_infix_expr(&if_expr.condition, &"x", "<", &"y"));
 
                         assert_eq!(if_expr.consequence.statements.len(), 1);
 
                         let consequence = &if_expr.consequence.statements[0];
 
-                        assert!(test_identifier(&consequence.expression, "x"));
+                        if let StatementEnum::Expression(consequence) = consequence {
+                            assert!(test_identifier(&consequence.expression, "x"));
+                        }
 
                         if let Some(alternative) = &if_expr.alternative {
                             panic!(
@@ -1026,7 +1089,9 @@ mod tests {
 
                         let consequence = &if_expr.consequence.statements[0];
 
-                        assert!(test_identifier(&consequence.expression, "x"));
+                        if let StatementEnum::Expression(consequence) = consequence {
+                            assert!(test_identifier(&consequence.expression, "x"));
+                        }
 
                         match &if_expr.alternative {
                             Some(block_stmt) => {
@@ -1034,7 +1099,9 @@ mod tests {
 
                                 let alternative = &block_stmt.statements[0];
 
-                                assert!(test_identifier(&alternative.expression, "y"));
+                                if let StatementEnum::Expression(alternative) = alternative {
+                                    assert!(test_identifier(&alternative.expression, "y"));
+                                }
                             }
                             None => panic!("if_expr.alternative was None"),
                         }
@@ -1229,6 +1296,10 @@ mod tests {
 
         if let Some(int_val) = expected.downcast_ref::<i64>() {
             return test_integer_literal(expr, *int_val);
+        }
+
+        if let Some(str_val) = expected.downcast_ref::<&str>() {
+            return test_identifier(expr, str_val);
         }
 
         if let Some(str_val) = expected.downcast_ref::<String>() {
