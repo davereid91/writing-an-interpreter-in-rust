@@ -63,6 +63,7 @@ enum PrefixParseFn {
     ParseIntegerLiteral,
     ParsePrefixExpression,
     ParseBoolean,
+    ParseGroupedExpression,
 }
 
 enum InfixParseFn {
@@ -98,6 +99,7 @@ impl<'a> Parser<'a> {
         p.register_prefix(TokenType::Minus, PrefixParseFn::ParsePrefixExpression);
         p.register_prefix(TokenType::True, PrefixParseFn::ParseBoolean);
         p.register_prefix(TokenType::False, PrefixParseFn::ParseBoolean);
+        p.register_prefix(TokenType::LParen, PrefixParseFn::ParseGroupedExpression);
 
         p.register_infix(TokenType::Plus, InfixParseFn::ParseInfixExpression);
         p.register_infix(TokenType::Minus, InfixParseFn::ParseInfixExpression);
@@ -170,7 +172,7 @@ impl<'a> Parser<'a> {
             self.next_token();
         }
 
-        Some(StatementEnum::LetStatement(LetStatement {
+        Some(StatementEnum::Let(LetStatement {
             token: let_token,
             name,
             value: None,
@@ -186,7 +188,7 @@ impl<'a> Parser<'a> {
             self.next_token();
         }
 
-        Some(StatementEnum::ReturnStatement(ReturnStatement {
+        Some(StatementEnum::Return(ReturnStatement {
             token: return_token,
             return_value: None,
         }))
@@ -200,7 +202,7 @@ impl<'a> Parser<'a> {
             self.next_token();
         }
 
-        Some(StatementEnum::ExpressionStatement(ExpressionStatement {
+        Some(StatementEnum::Expression(ExpressionStatement {
             token: expr_token,
             expression: expr,
         }))
@@ -259,6 +261,7 @@ impl<'a> Parser<'a> {
                 PrefixParseFn::ParseIntegerLiteral => self.parse_integer_literal(),
                 PrefixParseFn::ParsePrefixExpression => Some(self.parse_prefix_expression()),
                 PrefixParseFn::ParseBoolean => Some(self.parse_boolean()),
+                PrefixParseFn::ParseGroupedExpression => self.parse_grouped_expression(),
             },
             None => {
                 self.no_prefix_parse_fn_error(self.cur_token.token_type);
@@ -304,7 +307,7 @@ impl<'a> Parser<'a> {
 
         self.next_token();
 
-        ExpressionEnum::PrefixExpression(PrefixExpression {
+        ExpressionEnum::Prefix(PrefixExpression {
             token: prefix_expr_token,
             operator,
             right: Box::new(self.parse_expression(Precedence::Prefix.enum_index())),
@@ -312,7 +315,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_boolean(&self) -> ExpressionEnum {
-        ExpressionEnum::BooleanExpression(BooleanExpression {
+        ExpressionEnum::Boolean(BooleanExpression {
             token: self.cur_token.clone(),
             value: self.cur_token_is(TokenType::True),
         })
@@ -325,12 +328,24 @@ impl<'a> Parser<'a> {
 
         self.next_token();
 
-        ExpressionEnum::InfixExpression(InfixExpression {
+        ExpressionEnum::Infix(InfixExpression {
             token: infix_expr_token,
             left: Box::new(left),
             operator,
             right: Box::new(self.parse_expression(precedence)),
         })
+    }
+
+    fn parse_grouped_expression(&mut self) -> Option<ExpressionEnum> {
+        self.next_token();
+
+        let exp = self.parse_expression(Precedence::Lowest.enum_index());
+
+        if !self.expect_peek(TokenType::RParen) {
+            return None;
+        }
+
+        exp
     }
 
     fn no_prefix_parse_fn_error(&mut self, tt: TokenType) {
@@ -433,7 +448,7 @@ mod tests {
         for (i, &expected_identifier) in tests.iter().enumerate() {
             let stmt = &program.statements[i];
 
-            if let StatementEnum::LetStatement(stmt) = stmt {
+            if let StatementEnum::Let(stmt) = stmt {
                 assert_eq!(
                     stmt.token_literal(),
                     "let",
@@ -478,7 +493,7 @@ mod tests {
         }
 
         for stmt in program.statements {
-            if let StatementEnum::ReturnStatement(stmt) = stmt {
+            if let StatementEnum::Return(stmt) = stmt {
                 assert_eq!(
                     stmt.token_literal(),
                     "return",
@@ -510,7 +525,7 @@ mod tests {
         let stmt = &program.statements[0];
 
         match stmt {
-            StatementEnum::ExpressionStatement(expr_stmt) => match &expr_stmt.expression {
+            StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
                 Some(expr) => match expr {
                     ExpressionEnum::Identifier(ident) => {
                         assert_eq!(
@@ -556,7 +571,7 @@ mod tests {
         let stmt = &program.statements[0];
 
         match stmt {
-            StatementEnum::ExpressionStatement(expr_stmt) => match &expr_stmt.expression {
+            StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
                 Some(expr) => match expr {
                     ExpressionEnum::IntegerLiteral(int_expr) => {
                         assert_eq!(
@@ -617,9 +632,9 @@ mod tests {
             let stmt = &program.statements[0];
 
             match stmt {
-                StatementEnum::ExpressionStatement(expr_stmt) => match &expr_stmt.expression {
+                StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
                     Some(expr_enum) => match expr_enum {
-                        ExpressionEnum::BooleanExpression(bool_expr) => {
+                        ExpressionEnum::Boolean(bool_expr) => {
                             assert_eq!(
                                 bool_expr.value, test.expected_bool,
                                 "bool_expr.value is not {}. Got {}",
@@ -683,9 +698,9 @@ mod tests {
             let stmt = &program.statements[0];
 
             match stmt {
-                StatementEnum::ExpressionStatement(expr_stmt) => match &expr_stmt.expression {
+                StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
                     Some(expr) => match expr {
-                        ExpressionEnum::PrefixExpression(prefix_expr) => {
+                        ExpressionEnum::Prefix(prefix_expr) => {
                             assert_eq!(
                                 prefix_expr.operator, test.operator,
                                 "prefix_expr.operator not '{}'. Got {}",
@@ -804,7 +819,7 @@ mod tests {
             let stmt = &program.statements[0];
 
             match stmt {
-                StatementEnum::ExpressionStatement(expr_stmt) => {
+                StatementEnum::Expression(expr_stmt) => {
                     assert!(
                         test_infix_expr(
                             &expr_stmt.expression,
@@ -895,6 +910,26 @@ mod tests {
                 input: "3 < 5 == true",
                 expected: "((3 < 5) == true)",
             },
+            Tests {
+                input: "1 + (2 + 3) + 4",
+                expected: "((1 + (2 + 3)) + 4)",
+            },
+            Tests {
+                input: "(5 + 5) * 2",
+                expected: "((5 + 5) * 2)",
+            },
+            Tests {
+                input: "2 / (5 + 5)",
+                expected: "(2 / (5 + 5))",
+            },
+            Tests {
+                input: "-(5 + 5)",
+                expected: "(-(5 + 5))",
+            },
+            Tests {
+                input: "!(true == true)",
+                expected: "(!(true == true))",
+            },
         ];
 
         for test in tests {
@@ -909,25 +944,115 @@ mod tests {
         }
     }
 
-    fn check_parser_errors(p: &Parser) {
-        let errors = p.errors();
+    #[test]
+    fn test_if_expr() {
+        let input = "if (x < y) { x }".to_string();
+        let mut l = Lexer::new(input);
+        let mut p = Parser::new(&mut l);
 
-        if errors.is_empty() {
-            return;
+        let program = p.parse_program();
+        check_parser_errors(&p);
+
+        if program.statements.len() != 1 {
+            panic!(
+                "program.statements does not contain 1 statement. Got {}",
+                program.statements.len()
+            );
         }
 
-        eprintln!("Parser has {} errors", errors.len());
+        let stmt = &program.statements[0];
 
-        for msg in errors {
-            eprintln!("Parser error: {}", msg);
+        match stmt {
+            StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
+                Some(expr_enum) => match expr_enum {
+                    ExpressionEnum::If(if_expr) => {
+                        assert!(
+                            test_infix_expr(&if_expr.condition, &"x", "<", &"y"),
+                            "Not a valid infix_expr"
+                        );
+
+                        assert_eq!(if_expr.consequence.statements.len(), 1);
+
+                        let consequence = &if_expr.consequence.statements[0];
+
+                        assert!(test_identifier(&consequence.expression, "x"));
+
+                        if let Some(alternative) = &if_expr.alternative {
+                            panic!(
+                                "if_expr.alternative.statements was not nil. Got {}",
+                                alternative
+                            );
+                        }
+                    }
+                    unknown => panic!("expr_enum is not an IfExpression. Got {}", unknown),
+                },
+                None => panic!("expr_stmt.expression is None"),
+            },
+            unknown => panic!(
+                "program.statements[0] is not an expression statement. Got {}",
+                unknown
+            ),
+        }
+    }
+
+    #[test]
+    fn test_if_else_expr() {
+        let input = "if (x < y) { x } else { y }".to_string();
+        let mut l = Lexer::new(input);
+        let mut p = Parser::new(&mut l);
+
+        let program = p.parse_program();
+        check_parser_errors(&p);
+
+        if program.statements.len() != 1 {
+            panic!(
+                "program.statements does not contain 1 statement. Got {}",
+                program.statements.len()
+            );
         }
 
-        panic!("Failed with the errors above");
+        let stmt = &program.statements[0];
+
+        match stmt {
+            StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
+                Some(expr_enum) => match expr_enum {
+                    ExpressionEnum::If(if_expr) => {
+                        assert!(
+                            test_infix_expr(&if_expr.condition, &"x", "<", &"y"),
+                            "Not a valid infix_expr"
+                        );
+
+                        assert_eq!(if_expr.consequence.statements.len(), 1);
+
+                        let consequence = &if_expr.consequence.statements[0];
+
+                        assert!(test_identifier(&consequence.expression, "x"));
+
+                        match &if_expr.alternative {
+                            Some(block_stmt) => {
+                                assert_eq!(block_stmt.statements.len(), 1);
+
+                                let alternative = &block_stmt.statements[0];
+
+                                assert!(test_identifier(&alternative.expression, "y"));
+                            }
+                            None => panic!("if_expr.alternative was None"),
+                        }
+                    }
+                    unknown => panic!("expr_enum is not an IfExpression. Got {}", unknown),
+                },
+                None => panic!("expr_stmt.expression is None"),
+            },
+            unknown => panic!(
+                "program.statements[0] is not an expression statement. Got {}",
+                unknown
+            ),
+        }
     }
 
     fn test_let_statement(expr_stmt: &StatementEnum, name: &str) -> bool {
         match expr_stmt {
-            StatementEnum::LetStatement(let_stmt) => {
+            StatementEnum::Let(let_stmt) => {
                 if let_stmt.token_literal() != "let" {
                     eprintln!(
                         "let_stmt.token_literal() not 'let' Got {}",
@@ -997,7 +1122,7 @@ mod tests {
     fn test_boolean_literal(bo: &Option<ExpressionEnum>, value: bool) -> bool {
         match bo {
             Some(expr_enum) => match expr_enum {
-                ExpressionEnum::BooleanExpression(bo) => {
+                ExpressionEnum::Boolean(bo) => {
                     if bo.value != value {
                         eprintln!("bo not an Boolean. Got {}", bo);
                         return false;
@@ -1034,7 +1159,7 @@ mod tests {
     ) -> bool {
         match expr {
             Some(expr_enum) => match expr_enum {
-                ExpressionEnum::InfixExpression(infix_expr) => {
+                ExpressionEnum::Infix(infix_expr) => {
                     if !test_literal_expr(&infix_expr.left, left) {
                         return false;
                     }
@@ -1117,5 +1242,21 @@ mod tests {
         eprintln!("type of expr not handled. Got {:?}", expr);
 
         false
+    }
+
+    fn check_parser_errors(p: &Parser) {
+        let errors = p.errors();
+
+        if errors.is_empty() {
+            return;
+        }
+
+        eprintln!("Parser has {} errors", errors.len());
+
+        for msg in errors {
+            eprintln!("Parser error: {}", msg);
+        }
+
+        panic!("Failed with the errors above");
     }
 }

@@ -18,35 +18,47 @@ pub struct Program {
     pub statements: Vec<StatementEnum>,
 }
 
+#[derive(Debug)]
 pub enum StatementEnum {
-    LetStatement(LetStatement),
-    ReturnStatement(ReturnStatement),
-    ExpressionStatement(ExpressionStatement),
+    Let(LetStatement),
+    Return(ReturnStatement),
+    Expression(ExpressionStatement),
+    Block(BlockStatement),
 }
 
 #[derive(Debug)]
 pub enum ExpressionEnum {
     Identifier(Identifier),
     IntegerLiteral(IntegerLiteral),
-    PrefixExpression(PrefixExpression),
-    InfixExpression(InfixExpression),
-    BooleanExpression(BooleanExpression),
+    Prefix(PrefixExpression),
+    Infix(InfixExpression),
+    Boolean(BooleanExpression),
+    If(IfExpression),
 }
 
+#[derive(Debug)]
 pub struct LetStatement {
     pub token: Token,
     pub name: Identifier,
     pub value: Option<ExpressionEnum>,
 }
 
+#[derive(Debug)]
 pub struct ReturnStatement {
     pub token: Token,
     pub return_value: Option<ExpressionEnum>,
 }
 
+#[derive(Debug)]
 pub struct ExpressionStatement {
     pub token: Token,
     pub expression: Option<ExpressionEnum>,
+}
+
+#[derive(Debug)]
+pub struct BlockStatement {
+    pub token: Token,
+    pub statements: Vec<ExpressionStatement>,
 }
 
 #[derive(Debug)]
@@ -80,6 +92,14 @@ pub struct InfixExpression {
 pub struct BooleanExpression {
     pub token: Token,
     pub value: bool,
+}
+
+#[derive(Debug)]
+pub struct IfExpression {
+    pub token: Token,
+    pub condition: Box<Option<ExpressionEnum>>,
+    pub consequence: BlockStatement,
+    pub alternative: Option<BlockStatement>,
 }
 
 impl Program {
@@ -118,9 +138,10 @@ impl Display for Program {
 impl Node for StatementEnum {
     fn token_literal(&self) -> String {
         match self {
-            StatementEnum::LetStatement(let_stmt) => let_stmt.token_literal(),
-            StatementEnum::ReturnStatement(return_stmt) => return_stmt.token_literal(),
-            StatementEnum::ExpressionStatement(expr_stmt) => expr_stmt.token_literal(),
+            StatementEnum::Let(let_stmt) => let_stmt.token_literal(),
+            StatementEnum::Return(return_stmt) => return_stmt.token_literal(),
+            StatementEnum::Expression(expr_stmt) => expr_stmt.token_literal(),
+            StatementEnum::Block(block_stmt) => block_stmt.token_literal(),
         }
     }
 }
@@ -131,9 +152,10 @@ impl Display for StatementEnum {
             f,
             "{}",
             match self {
-                StatementEnum::LetStatement(let_stmt) => let_stmt.to_string(),
-                StatementEnum::ReturnStatement(return_stmt) => return_stmt.to_string(),
-                StatementEnum::ExpressionStatement(expr_stmt) => expr_stmt.to_string(),
+                StatementEnum::Let(let_stmt) => let_stmt.to_string(),
+                StatementEnum::Return(return_stmt) => return_stmt.to_string(),
+                StatementEnum::Expression(expr_stmt) => expr_stmt.to_string(),
+                StatementEnum::Block(block_stmt) => block_stmt.to_string(),
             }
         )
     }
@@ -147,9 +169,10 @@ impl Display for ExpressionEnum {
             match self {
                 ExpressionEnum::Identifier(idnt_expr) => idnt_expr.to_string(),
                 ExpressionEnum::IntegerLiteral(int_expr) => int_expr.to_string(),
-                ExpressionEnum::PrefixExpression(prefix_expr) => prefix_expr.to_string(),
-                ExpressionEnum::InfixExpression(infix_expr) => infix_expr.to_string(),
-                ExpressionEnum::BooleanExpression(boolean_expr) => boolean_expr.to_string(),
+                ExpressionEnum::Prefix(prefix_expr) => prefix_expr.to_string(),
+                ExpressionEnum::Infix(infix_expr) => infix_expr.to_string(),
+                ExpressionEnum::Boolean(boolean_expr) => boolean_expr.to_string(),
+                ExpressionEnum::If(if_expr) => if_expr.to_string(),
             }
         )
     }
@@ -221,6 +244,31 @@ impl Display for ExpressionStatement {
             Some(value) => write!(f, "{}", value),
             None => write!(f, "None"),
         }
+    }
+}
+
+impl Statement for BlockStatement {
+    fn statement_node(&self) {
+        todo!()
+    }
+}
+
+impl Node for BlockStatement {
+    fn token_literal(&self) -> String {
+        self.token.literal.clone()
+    }
+}
+
+impl Display for BlockStatement {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}",
+            self.statements
+                .iter()
+                .map(|stmt| stmt.to_string())
+                .collect::<String>()
+        )
     }
 }
 
@@ -335,6 +383,38 @@ impl Display for BooleanExpression {
     }
 }
 
+impl Expression for IfExpression {
+    fn expression_node(&self) {
+        todo!()
+    }
+}
+
+impl Node for IfExpression {
+    fn token_literal(&self) -> String {
+        self.token.literal.clone()
+    }
+}
+
+impl Display for IfExpression {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "if")?;
+
+        match self.condition.as_ref() {
+            Some(condition) => write!(f, "{}", condition)?,
+            None => write!(f, "None")?,
+        };
+
+        write!(f, " {}", self.consequence)?;
+
+        if let Some(alternative) = &self.alternative {
+            write!(f, "else ")?;
+            write!(f, "{}", alternative)?;
+        }
+
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::token::TokenType;
@@ -344,7 +424,7 @@ mod tests {
     #[test]
     fn test_string() {
         let program = Program {
-            statements: vec![StatementEnum::LetStatement(LetStatement {
+            statements: vec![StatementEnum::Let(LetStatement {
                 token: Token {
                     token_type: TokenType::Let,
                     literal: "let".to_string(),
