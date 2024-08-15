@@ -107,7 +107,7 @@ pub struct IfExpression {
 pub struct FnLiteral {
     pub token: Token,
     pub parameters: Vec<Identifier>,
-    pub body: Option<BlockStatement>,
+    pub body: BlockStatement,
 }
 
 impl Program {
@@ -448,11 +448,7 @@ impl Display for FnLiteral {
         write!(f, "(")?;
         write!(f, "{}", params.join(", "))?;
         write!(f, ") ")?;
-
-        match &self.body {
-            Some(block_stmt) => write!(f, "{}", block_stmt)?,
-            None => write!(f, "None")?,
-        };
+        write!(f, "{}", self.body)?;
 
         Ok(())
     }
