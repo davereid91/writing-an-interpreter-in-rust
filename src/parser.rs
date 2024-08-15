@@ -1027,30 +1027,41 @@ mod tests {
         let stmt = &program.statements[0];
 
         match stmt {
-            StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
-                Some(expr_enum) => match expr_enum {
-                    ExpressionEnum::If(if_expr) => {
-                        assert!(test_infix_expr(&if_expr.condition, &"x", "<", &"y"));
+            StatementEnum::Expression(expr_stmt) => {
+                match &expr_stmt.expression {
+                    Some(expr_enum) => match expr_enum {
+                        ExpressionEnum::If(if_expr) => {
+                            assert!(test_infix_expr(&if_expr.condition, &"x", "<", &"y"));
 
-                        assert_eq!(if_expr.consequence.statements.len(), 1);
+                            assert_eq!(if_expr.consequence.statements.len(), 1);
 
-                        let consequence = &if_expr.consequence.statements[0];
+                            let consequence = &if_expr.consequence.statements[0];
 
-                        if let StatementEnum::Expression(consequence) = consequence {
-                            assert!(test_identifier(&consequence.expression, "x"));
+                            match &consequence {
+                                StatementEnum::Expression(consequence) => {
+                                    match &consequence.expression {
+                                    Some(consequence) => match consequence {
+                                        ExpressionEnum::Identifier(ident) => assert!(test_identifier(ident, "x")),
+                                        unknown => panic!("consequence.expression is not an Identifier. Got {}", unknown)
+                                    }
+                                    None => panic!("consequence.expression is None")
+                                }
+                                }
+                                unknown => panic!("consequence is not an expression statement. Got {}", unknown),
+                            }
+
+                            if let Some(alternative) = &if_expr.alternative {
+                                panic!(
+                                    "if_expr.alternative.statements was not nil. Got {}",
+                                    alternative
+                                );
+                            }
                         }
-
-                        if let Some(alternative) = &if_expr.alternative {
-                            panic!(
-                                "if_expr.alternative.statements was not nil. Got {}",
-                                alternative
-                            );
-                        }
-                    }
-                    unknown => panic!("expr_enum is not an IfExpression. Got {}", unknown),
-                },
-                None => panic!("expr_stmt.expression is None"),
-            },
+                        unknown => panic!("expr_enum is not an IfExpression. Got {}", unknown),
+                    },
+                    None => panic!("expr_stmt.expression is None"),
+                }
+            }
             unknown => panic!(
                 "program.statements[0] is not an expression statement. Got {}",
                 unknown
@@ -1077,34 +1088,112 @@ mod tests {
         let stmt = &program.statements[0];
 
         match stmt {
+            StatementEnum::Expression(expr_stmt) => {
+                match &expr_stmt.expression {
+                    Some(expr_enum) => match expr_enum {
+                        ExpressionEnum::If(if_expr) => {
+                            assert!(
+                                test_infix_expr(&if_expr.condition, &"x", "<", &"y"),
+                                "Not a valid infix_expr"
+                            );
+
+                            assert_eq!(if_expr.consequence.statements.len(), 1);
+
+                            let consequence = &if_expr.consequence.statements[0];
+
+                            match &consequence {
+                                StatementEnum::Expression(consequence) => {
+                                    match &consequence.expression {
+                                    Some(consequence) => match consequence {
+                                        ExpressionEnum::Identifier(ident) => assert!(test_identifier(ident, "x")),
+                                        unknown => panic!("consequence.expression is not an Identifier. Got {}", unknown)
+                                    }
+                                    None => panic!("consequence.expression is None")
+                                }
+                                }
+                                unknown => panic!(
+                                    "consequence is not an expression statement. Got {}",
+                                    unknown
+                                ),
+                            }
+
+                            match &if_expr.alternative {
+                                Some(block_stmt) => {
+                                    assert_eq!(block_stmt.statements.len(), 1);
+
+                                    let alternative = &block_stmt.statements[0];
+
+                                    match &alternative {
+                            StatementEnum::Expression(alternative) => {
+                                match &alternative.expression {
+                                    Some(alternative) => match alternative {
+                                        ExpressionEnum::Identifier(ident) => assert!(test_identifier(ident, "y")),
+                                        unknown => panic!("alternative.expression is not an Identifier. Got {}", unknown)
+                                    }
+                                    None => panic!("alternative.expression is None")
+                                }
+                            },
+                                unknown => panic!("alternative is not an expression statement. Got {}", unknown),
+                        }
+                                }
+                                None => panic!("if_expr.alternative was None"),
+                            }
+                        }
+                        unknown => panic!("expr_enum is not an IfExpression. Got {}", unknown),
+                    },
+                    None => panic!("expr_stmt.expression is None"),
+                }
+            }
+            unknown => panic!(
+                "program.statements[0] is not an expression statement. Got {}",
+                unknown
+            ),
+        }
+    }
+
+    #[test]
+    fn test_function_literal_parsing() {
+        let input = "fn(x, y) { x + y }".to_string();
+        let mut l = Lexer::new(input);
+        let mut p = Parser::new(&mut l);
+
+        let program = p.parse_program();
+        check_parser_errors(&p);
+
+        if program.statements.len() != 1 {
+            panic!(
+                "program.statements does not contain 1 statement. Got {}",
+                program.statements.len()
+            );
+        }
+
+        let stmt = &program.statements[0];
+
+        match stmt {
             StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
                 Some(expr_enum) => match expr_enum {
-                    ExpressionEnum::If(if_expr) => {
-                        assert!(
-                            test_infix_expr(&if_expr.condition, &"x", "<", &"y"),
-                            "Not a valid infix_expr"
-                        );
+                    ExpressionEnum::FnLiteral(fn_lit) => {
+                        assert_eq!(fn_lit.parameters.len(), 2);
+                        // assert!(test_literal_expr(fn_lit.parameters[0], &"x"));
 
-                        assert_eq!(if_expr.consequence.statements.len(), 1);
-
-                        let consequence = &if_expr.consequence.statements[0];
-
-                        if let StatementEnum::Expression(consequence) = consequence {
-                            assert!(test_identifier(&consequence.expression, "x"));
-                        }
-
-                        match &if_expr.alternative {
-                            Some(block_stmt) => {
-                                assert_eq!(block_stmt.statements.len(), 1);
-
-                                let alternative = &block_stmt.statements[0];
-
-                                if let StatementEnum::Expression(alternative) = alternative {
-                                    assert!(test_identifier(&alternative.expression, "y"));
-                                }
-                            }
-                            None => panic!("if_expr.alternative was None"),
-                        }
+                        // let consequence = &fn_lit.consequence.statements[0];
+                        //
+                        // if let StatementEnum::Expression(consequence) = consequence {
+                        //     assert!(test_identifier(&consequence.expression, "x"));
+                        // }
+                        //
+                        // match &fn_lit.alternative {
+                        //     Some(block_stmt) => {
+                        //         assert_eq!(block_stmt.statements.len(), 1);
+                        //
+                        //         let alternative = &block_stmt.statements[0];
+                        //
+                        //         if let StatementEnum::Expression(alternative) = alternative {
+                        //             assert!(test_identifier(&alternative.expression, "y"));
+                        //         }
+                        //     }
+                        //     None => panic!("if_expr.alternative was None"),
+                        // }
                     }
                     unknown => panic!("expr_enum is not an IfExpression. Got {}", unknown),
                 },
@@ -1154,68 +1243,40 @@ mod tests {
         }
     }
 
-    fn test_integer_literal(il: &Option<ExpressionEnum>, value: i64) -> bool {
-        match il {
-            Some(expr_enum) => match expr_enum {
-                ExpressionEnum::IntegerLiteral(il) => {
-                    if il.value != value {
-                        eprintln!("il not an IntegerLiteral. Got {}", il);
-                        return false;
-                    }
-
-                    if il.token_literal() != value.to_string() {
-                        eprintln!(
-                            "il.token_literal() not {}. Got {}",
-                            value,
-                            il.token_literal()
-                        );
-                        return false;
-                    }
-
-                    true
-                }
-                unknown => {
-                    eprintln!("il not an IntegerLiteral. Got {}", unknown);
-                    false
-                }
-            },
-            None => {
-                eprintln!("il not an ExpressionEnum. Got None");
-                false
-            }
+    fn test_integer_literal(il: &IntegerLiteral, value: i64) -> bool {
+        if il.value != value {
+            eprintln!("il not an IntegerLiteral. Got {}", il);
+            return false;
         }
+
+        if il.token_literal() != value.to_string() {
+            eprintln!(
+                "il.token_literal() not {}. Got {}",
+                value,
+                il.token_literal()
+            );
+            return false;
+        }
+
+        true
     }
 
-    fn test_boolean_literal(bo: &Option<ExpressionEnum>, value: bool) -> bool {
-        match bo {
-            Some(expr_enum) => match expr_enum {
-                ExpressionEnum::Boolean(bo) => {
-                    if bo.value != value {
-                        eprintln!("bo not an Boolean. Got {}", bo);
-                        return false;
-                    }
-
-                    if bo.token_literal() != value.to_string() {
-                        eprintln!(
-                            "bo.token_literal() not {}. Got {}",
-                            value,
-                            bo.token_literal()
-                        );
-                        return false;
-                    }
-
-                    true
-                }
-                unknown => {
-                    eprintln!("bl not an Boolean. Got {}", unknown);
-                    false
-                }
-            },
-            None => {
-                eprintln!("bl not an ExpressionEnum. Got None");
-                false
-            }
+    fn test_boolean_literal(bo: &BooleanExpression, value: bool) -> bool {
+        if bo.value != value {
+            eprintln!("bo not an Boolean. Got {}", bo);
+            return false;
         }
+
+        if bo.token_literal() != value.to_string() {
+            eprintln!(
+                "bo.token_literal() not {}. Got {}",
+                value,
+                bo.token_literal()
+            );
+            return false;
+        }
+
+        true
     }
 
     fn test_infix_expr(
@@ -1257,57 +1318,53 @@ mod tests {
         }
     }
 
-    fn test_identifier(ident: &Option<ExpressionEnum>, value: &str) -> bool {
-        match ident {
-            Some(expr_enum) => match expr_enum {
-                ExpressionEnum::Identifier(ident) => {
-                    if ident.value != value {
-                        eprintln!("ident not {}. Got {}", value, ident.value);
-                        return false;
-                    }
-
-                    if ident.token_literal() != value {
-                        eprintln!(
-                            "ident.token_literal() not {}. Got {}",
-                            value,
-                            ident.token_literal()
-                        );
-                        return false;
-                    }
-
-                    true
-                }
-                unknown => {
-                    eprintln!("ident not an Identifier. Got {}", unknown);
-                    false
-                }
-            },
-            None => {
-                eprintln!("ident not an ExpressionEnum. Got None");
-                false
-            }
+    fn test_identifier(ident: &Identifier, value: &str) -> bool {
+        if ident.value != value {
+            eprintln!("ident not {}. Got {}", value, ident.value);
+            return false;
         }
+
+        if ident.token_literal() != value {
+            eprintln!(
+                "ident.token_literal() not {}. Got {}",
+                value,
+                ident.token_literal()
+            );
+            return false;
+        }
+
+        true
     }
 
     fn test_literal_expr(expr: &Option<ExpressionEnum>, expected: &dyn Any) -> bool {
         if let Some(int_val) = expected.downcast_ref::<i32>() {
-            return test_integer_literal(expr, *int_val as i64);
+            if let Some(ExpressionEnum::IntegerLiteral(il)) = expr {
+                return test_integer_literal(il, *int_val as i64);
+            }
         }
 
         if let Some(int_val) = expected.downcast_ref::<i64>() {
-            return test_integer_literal(expr, *int_val);
+            if let Some(ExpressionEnum::IntegerLiteral(il)) = expr {
+                return test_integer_literal(il, *int_val);
+            }
         }
 
         if let Some(str_val) = expected.downcast_ref::<&str>() {
-            return test_identifier(expr, str_val);
+            if let Some(ExpressionEnum::Identifier(ident)) = expr {
+                return test_identifier(ident, str_val);
+            }
         }
 
         if let Some(str_val) = expected.downcast_ref::<String>() {
-            return test_identifier(expr, str_val);
+            if let Some(ExpressionEnum::Identifier(ident)) = expr {
+                return test_identifier(ident, str_val);
+            }
         }
 
         if let Some(bool_val) = expected.downcast_ref::<bool>() {
-            return test_boolean_literal(expr, *bool_val);
+            if let Some(ExpressionEnum::Boolean(bool_expr)) = expr {
+                return test_boolean_literal(bool_expr, *bool_val);
+            }
         }
 
         eprintln!("type of expr not handled. Got {:?}", expr);

@@ -34,6 +34,7 @@ pub enum ExpressionEnum {
     Infix(InfixExpression),
     Boolean(BooleanExpression),
     If(IfExpression),
+    FnLiteral(FnLiteral),
 }
 
 #[derive(Debug)]
@@ -100,6 +101,13 @@ pub struct IfExpression {
     pub condition: Box<Option<ExpressionEnum>>,
     pub consequence: BlockStatement,
     pub alternative: Option<BlockStatement>,
+}
+
+#[derive(Debug)]
+pub struct FnLiteral {
+    pub token: Token,
+    pub parameters: Vec<Identifier>,
+    pub body: Option<BlockStatement>,
 }
 
 impl Program {
@@ -173,6 +181,7 @@ impl Display for ExpressionEnum {
                 ExpressionEnum::Infix(infix_expr) => infix_expr.to_string(),
                 ExpressionEnum::Boolean(boolean_expr) => boolean_expr.to_string(),
                 ExpressionEnum::If(if_expr) => if_expr.to_string(),
+                ExpressionEnum::FnLiteral(fn_lit) => fn_lit.to_string(),
             }
         )
     }
@@ -410,6 +419,40 @@ impl Display for IfExpression {
             write!(f, "else ")?;
             write!(f, "{}", alternative)?;
         }
+
+        Ok(())
+    }
+}
+
+impl Expression for FnLiteral {
+    fn expression_node(&self) {
+        todo!()
+    }
+}
+
+impl Node for FnLiteral {
+    fn token_literal(&self) -> String {
+        self.token.literal.clone()
+    }
+}
+
+impl Display for FnLiteral {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let params: Vec<String> = self
+            .parameters
+            .iter()
+            .map(|param| param.to_string())
+            .collect();
+
+        write!(f, "{}", self.token_literal())?;
+        write!(f, "(")?;
+        write!(f, "{}", params.join(", "))?;
+        write!(f, ") ")?;
+
+        match &self.body {
+            Some(block_stmt) => write!(f, "{}", block_stmt)?,
+            None => write!(f, "None")?,
+        };
 
         Ok(())
     }
