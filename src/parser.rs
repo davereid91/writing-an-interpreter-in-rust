@@ -1396,6 +1396,69 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_call_expression_parameter_parsing() {
+        struct Test<'a> {
+            input: String,
+            expected_ident: &'a str,
+            expected_params: Vec<&'a str>,
+        }
+
+        let tests = [
+            Test {
+                input: "add();".to_string(),
+                expected_ident: "add",
+                expected_params: vec![],
+            },
+            Test {
+                input: "add(1);".to_string(),
+                expected_ident: "add",
+                expected_params: vec!["1"],
+            },
+            Test {
+                input: "add(1, 2 * 3, 4 + 5);".to_string(),
+                expected_ident: "add",
+                expected_params: vec!["1", "(2 * 3)", "(4 + 5)"],
+            },
+        ];
+
+        for test in tests {
+            let mut l = Lexer::new(test.input);
+            let mut p = Parser::new(&mut l);
+
+            let program = p.parse_program();
+            check_parser_errors(&p);
+
+            let stmt = &program.statements[0];
+
+            match stmt {
+                StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
+                    Some(expr_enum) => match expr_enum {
+                        ExpressionEnum::CallExpression(call_expr) => {
+                            #[rustfmt::skip]
+                            match &*call_expr.function {
+                                ExpressionEnum::Identifier(ident) => assert!(test_identifier(ident, test.expected_ident)),
+                                unknown => panic!("call_expr.function is not an Identifier. Got {}", unknown)
+                            };
+
+                            assert_eq!(call_expr.arguments.len(), test.expected_params.len());
+
+                            for (i, arg) in test.expected_params.iter().enumerate() {
+                                assert_eq!(&call_expr.arguments[i].to_string(), arg);
+                            }
+                        }
+                        unknown => panic!("expr_enum is not an CallExpression. Got {}", unknown),
+                    },
+                    None => panic!("expr_stmt.expression is None"),
+                },
+                unknown => panic!(
+                    "program.statements[0] is not an expression statement. Got {}",
+                    unknown
+                ),
+            }
+        }
+    }
+
     fn test_let_statement(expr_stmt: &StatementEnum, name: &str) -> bool {
         match expr_stmt {
             StatementEnum::Let(let_stmt) => {
