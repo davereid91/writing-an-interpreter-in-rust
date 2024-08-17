@@ -35,6 +35,7 @@ pub enum ExpressionEnum {
     Boolean(BooleanExpression),
     If(IfExpression),
     FnLiteral(FnLiteral),
+    CallExpression(CallExpression),
 }
 
 #[derive(Debug)]
@@ -110,6 +111,13 @@ pub struct FnLiteral {
     pub body: BlockStatement,
 }
 
+#[derive(Debug)]
+pub struct CallExpression {
+    pub token: Token,
+    pub function: Box<ExpressionEnum>,
+    pub arguments: Vec<ExpressionEnum>,
+}
+
 impl Program {
     pub fn new() -> Self {
         Self { statements: vec![] }
@@ -182,6 +190,7 @@ impl Display for ExpressionEnum {
                 ExpressionEnum::Boolean(boolean_expr) => boolean_expr.to_string(),
                 ExpressionEnum::If(if_expr) => if_expr.to_string(),
                 ExpressionEnum::FnLiteral(fn_lit) => fn_lit.to_string(),
+                ExpressionEnum::CallExpression(call_expr) => call_expr.to_string(),
             }
         )
     }
@@ -451,6 +460,33 @@ impl Display for FnLiteral {
         write!(f, "{}", self.body)?;
 
         Ok(())
+    }
+}
+
+impl Expression for CallExpression {
+    fn expression_node(&self) {
+        todo!()
+    }
+}
+
+impl Node for CallExpression {
+    fn token_literal(&self) -> String {
+        self.token.literal.clone()
+    }
+}
+
+impl Display for CallExpression {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}({})",
+            self.function,
+            self.arguments
+                .iter()
+                .map(|arg| arg.to_string())
+                .collect::<Vec<String>>()
+                .join(", ")
+        )
     }
 }
 

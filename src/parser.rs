@@ -1337,6 +1337,65 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_call_expression_parsing() {
+        let input = "add(1, 2 * 3, 4 + 5)".to_string();
+        let mut l = Lexer::new(input);
+        let mut p = Parser::new(&mut l);
+
+        let program = p.parse_program();
+        check_parser_errors(&p);
+
+        if program.statements.len() != 1 {
+            panic!(
+                "program.statements does not contain 1 statement. Got {}",
+                program.statements.len()
+            );
+        }
+
+        let stmt = &program.statements[0];
+
+        match stmt {
+            StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
+                Some(expr_enum) => match expr_enum {
+                    ExpressionEnum::CallExpression(call_expr) => match &*call_expr.function {
+                        ExpressionEnum::Identifier(identifier) => {
+                            assert!(test_identifier(identifier, "add"));
+                            assert_eq!(call_expr.arguments.len(), 3);
+
+                            #[rustfmt::skip]
+                            match &call_expr.arguments[0] {
+                                ExpressionEnum::IntegerLiteral(il) => assert!(test_integer_literal(il, 1)),
+                                unknown => panic!("call_expr.arguments[0] is not an IntegerLiteral. Got {}", unknown)
+                            };
+
+                            #[rustfmt::skip]
+                            match &call_expr.arguments[1] {
+                                ExpressionEnum::Infix(infix_expr) => assert!(test_infix_expr(infix_expr, &2, "*", &3)),
+                                unknown => panic!("call_expr.arguments[1] is not an InfixExpression. Got {}", unknown)
+                            };
+
+                            #[rustfmt::skip]
+                            match &call_expr.arguments[2] {
+                                ExpressionEnum::Infix(infix_expr) => assert!(test_infix_expr(infix_expr, &4, "+", &5)),
+                                unknown => panic!("call_expr.arguments[2] is not an InfixExpression. Got {}", unknown)
+                            };
+                        }
+                        unknown => {
+                            panic!("call_expr.function is not an Identifier. Got {}", unknown)
+                        }
+                    },
+                    unknown => panic!("expr_enum is not an CallExpression. Got {}", unknown),
+                },
+                None => panic!("expr_stmt.expression is None"),
+            },
+            unknown => panic!(
+                "program.statements[0] is not an expression statement. Got {}",
+                unknown
+            ),
+        }
+    }
+
     fn test_let_statement(expr_stmt: &StatementEnum, name: &str) -> bool {
         match expr_stmt {
             StatementEnum::Let(let_stmt) => {
