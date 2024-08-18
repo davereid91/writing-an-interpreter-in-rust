@@ -2,9 +2,9 @@ use std::collections::HashMap;
 
 use crate::{
     ast::{
-        self, BlockStatement, BooleanExpression, ExpressionEnum, ExpressionStatement, FnLiteral,
-        Identifier, IfExpression, InfixExpression, IntegerLiteral, LetStatement, PrefixExpression,
-        Program, ReturnStatement, StatementEnum,
+        self, BlockStatement, BooleanExpression, CallExpression, ExpressionEnum,
+        ExpressionStatement, FnLiteral, Identifier, IfExpression, InfixExpression, IntegerLiteral,
+        LetStatement, PrefixExpression, Program, ReturnStatement, StatementEnum,
     },
     lexer::Lexer,
     token::{Token, TokenType},
@@ -54,6 +54,7 @@ impl From<&TokenType> for Precedence {
             TokenType::Lt | TokenType::Gt => Self::LessGreater,
             TokenType::Plus | TokenType::Minus => Self::Sum,
             TokenType::Slash | TokenType::Asterisk => Self::Product,
+            TokenType::LParen => Self::Call,
             _ => Self::Lowest,
         }
     }
@@ -69,8 +70,10 @@ enum PrefixParseFn {
     ParseFnLiteral,
 }
 
+#[derive(Clone)]
 enum InfixParseFn {
     ParseInfixExpression,
+    ParseCallExpression,
 }
 
 struct Parser<'a> {
@@ -114,6 +117,7 @@ impl<'a> Parser<'a> {
         p.register_infix(TokenType::NotEq, InfixParseFn::ParseInfixExpression);
         p.register_infix(TokenType::Lt, InfixParseFn::ParseInfixExpression);
         p.register_infix(TokenType::Gt, InfixParseFn::ParseInfixExpression);
+        p.register_infix(TokenType::LParen, InfixParseFn::ParseCallExpression);
 
         p
     }
@@ -277,7 +281,10 @@ impl<'a> Parser<'a> {
         };
 
         while !self.peek_token_is(TokenType::Semicolon) && precedence < self.peek_precedence() {
-            let infix = self.infix_parse_fns.get(&self.peek_token.token_type);
+            let infix = self
+                .infix_parse_fns
+                .get(&self.peek_token.token_type)
+                .cloned();
 
             if infix.is_none() {
                 return left_expr;
@@ -285,7 +292,17 @@ impl<'a> Parser<'a> {
 
             self.next_token();
 
-            left_expr = Some(self.parse_infix_expression(left_expr))
+            left_expr = match infix {
+                Some(infix) => match infix {
+                    InfixParseFn::ParseInfixExpression => {
+                        Some(self.parse_infix_expression(left_expr))
+                    }
+                    InfixParseFn::ParseCallExpression => {
+                        Some(self.parse_call_expression(left_expr))
+                    }
+                },
+                None => panic!("Should not make it here as we already check if infix is none"),
+            }
         }
 
         left_expr
@@ -319,6 +336,38 @@ impl<'a> Parser<'a> {
             operator,
             right: Box::new(self.parse_expression(Precedence::Prefix.enum_index())),
         })
+    }
+
+    fn parse_call_expression(&mut self, function: Option<ExpressionEnum>) -> ExpressionEnum {
+        ExpressionEnum::CallExpression(CallExpression {
+            token: self.cur_token.clone(),
+            function: Box::new(function),
+            arguments: self.parse_call_arguments(),
+        })
+    }
+
+    fn parse_call_arguments(&mut self) -> Option<Vec<ExpressionEnum>> {
+        let mut args: Vec<ExpressionEnum> = Vec::new();
+
+        if self.peek_token_is(TokenType::RParen) {
+            self.next_token();
+            return Some(args);
+        }
+
+        self.next_token();
+        args.push(self.parse_expression(Precedence::Lowest.enum_index())?);
+
+        while self.peek_token_is(TokenType::Comma) {
+            self.next_token();
+            self.next_token();
+            args.push(self.parse_expression(Precedence::Lowest.enum_index())?);
+        }
+
+        if !self.expect_peek(TokenType::RParen) {
+            return None;
+        }
+
+        Some(args)
     }
 
     fn parse_boolean(&self) -> ExpressionEnum {
@@ -1052,6 +1101,18 @@ mod tests {
                 input: "!(true == true)",
                 expected: "(!(true == true))",
             },
+            Tests {
+                input: "a + add(b * c) + d",
+                expected: "((a + add((b * c))) + d)",
+            },
+            Tests {
+                input: "add(a, b, 1, 2 * 3, 4 + 5, add(6, 7 * 8))",
+                expected: "add(a, b, 1, (2 * 3), (4 + 5), add(6, (7 * 8)))",
+            },
+            Tests {
+                input: "add(a + b + c * d / f + g)",
+                expected: "add((((a + b) + ((c * d) / f)) + g))",
+            },
         ];
 
         for test in tests {
@@ -1359,31 +1420,34 @@ mod tests {
             StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
                 Some(expr_enum) => match expr_enum {
                     ExpressionEnum::CallExpression(call_expr) => match &*call_expr.function {
-                        ExpressionEnum::Identifier(identifier) => {
-                            assert!(test_identifier(identifier, "add"));
-                            assert_eq!(call_expr.arguments.len(), 3);
+                        Some(call_fn) => match call_fn {
+                            ExpressionEnum::Identifier(identifier) => {
+                                assert!(test_identifier(identifier, "add"));
+                                assert_eq!(call_expr.arguments.as_ref().unwrap().len(), 3);
 
-                            #[rustfmt::skip]
-                            match &call_expr.arguments[0] {
+                                #[rustfmt::skip]
+                            match &call_expr.arguments.as_ref().unwrap()[0] {
                                 ExpressionEnum::IntegerLiteral(il) => assert!(test_integer_literal(il, 1)),
                                 unknown => panic!("call_expr.arguments[0] is not an IntegerLiteral. Got {}", unknown)
                             };
 
-                            #[rustfmt::skip]
-                            match &call_expr.arguments[1] {
+                                #[rustfmt::skip]
+                            match &call_expr.arguments.as_ref().unwrap()[1] {
                                 ExpressionEnum::Infix(infix_expr) => assert!(test_infix_expr(infix_expr, &2, "*", &3)),
                                 unknown => panic!("call_expr.arguments[1] is not an InfixExpression. Got {}", unknown)
                             };
 
-                            #[rustfmt::skip]
-                            match &call_expr.arguments[2] {
+                                #[rustfmt::skip]
+                            match &call_expr.arguments.as_ref().unwrap()[2] {
                                 ExpressionEnum::Infix(infix_expr) => assert!(test_infix_expr(infix_expr, &4, "+", &5)),
                                 unknown => panic!("call_expr.arguments[2] is not an InfixExpression. Got {}", unknown)
                             };
-                        }
-                        unknown => {
-                            panic!("call_expr.function is not an Identifier. Got {}", unknown)
-                        }
+                            }
+                            unknown => {
+                                panic!("call_expr.function is not an Identifier. Got {}", unknown)
+                            }
+                        },
+                        None => panic!("call_expr.function is None"),
                     },
                     unknown => panic!("expr_enum is not an CallExpression. Got {}", unknown),
                 },
@@ -1437,14 +1501,23 @@ mod tests {
                         ExpressionEnum::CallExpression(call_expr) => {
                             #[rustfmt::skip]
                             match &*call_expr.function {
-                                ExpressionEnum::Identifier(ident) => assert!(test_identifier(ident, test.expected_ident)),
-                                unknown => panic!("call_expr.function is not an Identifier. Got {}", unknown)
+                                Some(call_fn) => match call_fn {
+                                    ExpressionEnum::Identifier(ident) => assert!(test_identifier(ident, test.expected_ident)),
+                                    unknown => panic!("call_expr.function is not an Identifier. Got {}", unknown)
+                                },
+                                None => panic!("call_expr.function is None")
                             };
 
-                            assert_eq!(call_expr.arguments.len(), test.expected_params.len());
+                            assert_eq!(
+                                call_expr.arguments.as_ref().unwrap().len(),
+                                test.expected_params.len()
+                            );
 
                             for (i, arg) in test.expected_params.iter().enumerate() {
-                                assert_eq!(&call_expr.arguments[i].to_string(), arg);
+                                assert_eq!(
+                                    &call_expr.arguments.as_ref().unwrap()[i].to_string(),
+                                    arg
+                                );
                             }
                         }
                         unknown => panic!("expr_enum is not an CallExpression. Got {}", unknown),

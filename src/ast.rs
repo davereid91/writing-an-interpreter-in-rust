@@ -114,8 +114,8 @@ pub struct FnLiteral {
 #[derive(Debug)]
 pub struct CallExpression {
     pub token: Token,
-    pub function: Box<ExpressionEnum>,
-    pub arguments: Vec<ExpressionEnum>,
+    pub function: Box<Option<ExpressionEnum>>,
+    pub arguments: Option<Vec<ExpressionEnum>>,
 }
 
 impl Program {
@@ -480,8 +480,13 @@ impl Display for CallExpression {
         write!(
             f,
             "{}({})",
-            self.function,
+            match &*self.function {
+                Some(call_fn) => call_fn.to_string(),
+                None => "None".to_string(),
+            },
             self.arguments
+                .as_ref()
+                .unwrap_or(&Vec::new())
                 .iter()
                 .map(|arg| arg.to_string())
                 .collect::<Vec<String>>()
