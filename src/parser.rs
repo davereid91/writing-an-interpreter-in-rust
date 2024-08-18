@@ -166,25 +166,27 @@ impl<'a> Parser<'a> {
             return None;
         }
 
-        let cur_token = self.cur_token.clone();
-        let cur_token_literal = self.cur_token.literal.clone();
         let name = Identifier {
-            token: cur_token,
-            value: cur_token_literal,
+            token: self.cur_token.clone(),
+            value: self.cur_token.literal.clone(),
         };
 
         if !self.expect_peek(TokenType::Assign) {
             return None;
         }
 
-        while !self.cur_token_is(TokenType::Semicolon) {
+        self.next_token();
+
+        let value = self.parse_expression(Precedence::Lowest.enum_index());
+
+        if self.peek_token_is(TokenType::Semicolon) {
             self.next_token();
         }
 
         Some(StatementEnum::Let(LetStatement {
             token: let_token,
             name,
-            value: None,
+            value,
         }))
     }
 
@@ -193,13 +195,15 @@ impl<'a> Parser<'a> {
 
         self.next_token();
 
-        while !self.cur_token_is(TokenType::Semicolon) {
+        let return_value = self.parse_expression(Precedence::Lowest.enum_index());
+
+        if self.peek_token_is(TokenType::Semicolon) {
             self.next_token();
         }
 
         Some(StatementEnum::Return(ReturnStatement {
             token: return_token,
-            return_value: None,
+            return_value,
         }))
     }
 
@@ -534,143 +538,91 @@ mod tests {
 
     use super::*;
 
-    // #[test]
-    // fn test_let_statements() {
-    //     struct Test<'a> {
-    //         input: &'a str,
-    //         expected_identifier: &'a str,
-    //         expected_value: &'a dyn Any,
-    //     }
-    //
-    //     let tests = [
-    //         Test {
-    //             input: "let x = 5;",
-    //             expected_identifier: "x",
-    //             expected_value: &5,
-    //         },
-    //         Test {
-    //             input: "let y = 10;",
-    //             expected_identifier: "y",
-    //             expected_value: &10,
-    //         },
-    //         Test {
-    //             input: "let foobar = 838383;",
-    //             expected_identifier: "foobar",
-    //             expected_value: &838383,
-    //         },
-    //     ];
-    //
-    //     for test in tests {
-    //         let mut l = Lexer::new(test.input.to_string());
-    //         let mut p = Parser::new(&mut l);
-    //
-    //         let program = p.parse_program();
-    //         check_parser_errors(&p);
-    //
-    //         if program.statements.len() != 1 {
-    //             panic!(
-    //                 "program.statements does not contain 1 statements. Got {}",
-    //                 program.statements.len()
-    //             );
-    //         }
-    //
-    //         let stmt = &program.statements[0];
-    //
-    //         match &program.statements[0] {
-    //             StatementEnum::LetStatement(let_stmt) => {
-    //                 if !test_let_statement(stmt, test.expected_identifier) {
-    //                     panic!("Failed on test_let_statement");
-    //                 }
-    //
-    //                 if !test_literal_expr(&let_stmt.value, test.expected_value) {
-    //                     panic!("Failed on test_literal_expr");
-    //                 }
-    //             }
-    //             _ => panic!("program.statements[0] is not a LetStatement"),
-    //         }
-    //     }
-    // }
-
     #[test]
     fn test_let_statements() {
-        let input = "
-            let x = 5;
-            let y = 10;
-            let foobar = 838383;
-        "
-        .to_string();
-
-        let mut l = Lexer::new(input);
-        let mut p = Parser::new(&mut l);
-
-        let program = p.parse_program();
-        check_parser_errors(&p);
-
-        if program.statements.len() != 3 {
-            panic!(
-                "program.statements does not contain 3 statements. Got {}",
-                program.statements.len()
-            );
+        struct Test<'a> {
+            input: &'a str,
+            expected_identifier: &'a str,
+            expected_value: &'a dyn Any,
         }
 
-        let tests = ["x", "y", "foobar"];
+        let tests = [
+            Test {
+                input: "let x = 5;",
+                expected_identifier: "x",
+                expected_value: &5,
+            },
+            Test {
+                input: "let y = true;",
+                expected_identifier: "y",
+                expected_value: &true,
+            },
+            Test {
+                input: "let foobar = y;",
+                expected_identifier: "foobar",
+                expected_value: &"y",
+            },
+        ];
 
-        for (i, &expected_identifier) in tests.iter().enumerate() {
-            let stmt = &program.statements[i];
+        for test in tests {
+            let mut l = Lexer::new(test.input.to_string());
+            let mut p = Parser::new(&mut l);
 
-            if let StatementEnum::Let(stmt) = stmt {
-                assert_eq!(
-                    stmt.token_literal(),
-                    "let",
-                    "Expected token literal to be 'let'"
-                );
-                assert_eq!(
-                    stmt.name.value, expected_identifier,
-                    "stmt.name.value not {}. Got {}",
-                    expected_identifier, stmt.name.value
-                );
-                assert_eq!(
-                    stmt.name.token.literal, expected_identifier,
-                    "stmt.name.token.literal not {}. Got {}",
-                    expected_identifier, stmt.name.value
-                );
-            } else {
-                panic!("Statement is not a let statement");
+            let program = p.parse_program();
+            check_parser_errors(&p);
+
+            assert_eq!(program.statements.len(), 1);
+
+            match &program.statements[0] {
+                StatementEnum::Let(let_stmt) => {
+                    assert!(test_let_statement(let_stmt, test.expected_identifier));
+                    assert!(test_literal_expr(&let_stmt.value, test.expected_value));
+                }
+                _ => panic!("program.statements[0] is not a LetStatement"),
             }
         }
     }
 
     #[test]
     fn test_return_statements() {
-        let input = "
-            return 5;
-            return 10;
-            return 993322;
-        "
-        .to_string();
-
-        let mut l = Lexer::new(input);
-        let mut p = Parser::new(&mut l);
-
-        let program = p.parse_program();
-        check_parser_errors(&p);
-
-        if program.statements.len() != 3 {
-            panic!(
-                "program.statements does not contain 3 statements. Got {}",
-                program.statements.len()
-            );
+        struct Test<'a> {
+            input: &'a str,
+            expected_value: &'a dyn Any,
         }
 
-        for stmt in program.statements {
-            if let StatementEnum::Return(stmt) = stmt {
-                assert_eq!(
-                    stmt.token_literal(),
-                    "return",
-                    "Expected token literal to be 'return'"
-                );
-            } else {
-                panic!("Statement is not a return statement");
+        let tests = [
+            Test {
+                input: "return 5;",
+                expected_value: &5,
+            },
+            Test {
+                input: "return true;",
+                expected_value: &true,
+            },
+            Test {
+                input: "return foobar;",
+                expected_value: &"foobar",
+            },
+        ];
+
+        for test in tests {
+            let mut l = Lexer::new(test.input.to_string());
+            let mut p = Parser::new(&mut l);
+
+            let program = p.parse_program();
+            check_parser_errors(&p);
+
+            assert_eq!(program.statements.len(), 1);
+
+            match &program.statements[0] {
+                StatementEnum::Return(return_stmt) => {
+                    assert_eq!(return_stmt.token_literal(), "return");
+                    assert!(test_literal_expr(
+                        &return_stmt.return_value,
+                        test.expected_value
+                    ));
+                }
+                _ => panic!("program.statements[0] is not a ReturnStatement"),
             }
         }
     }
@@ -1532,41 +1484,33 @@ mod tests {
         }
     }
 
-    fn test_let_statement(expr_stmt: &StatementEnum, name: &str) -> bool {
-        match expr_stmt {
-            StatementEnum::Let(let_stmt) => {
-                if let_stmt.token_literal() != "let" {
-                    eprintln!(
-                        "let_stmt.token_literal() not 'let' Got {}",
-                        let_stmt.token_literal()
-                    );
-                    return false;
-                }
-
-                if let_stmt.name.value != name {
-                    eprintln!(
-                        "let_stmt.name.value not {}. Got {}",
-                        name, let_stmt.name.value
-                    );
-                    return false;
-                }
-
-                if let_stmt.name.token_literal() != name {
-                    eprintln!(
-                        "let_stmt.token_literal() not {}. Got {}",
-                        name,
-                        let_stmt.name.token_literal()
-                    );
-                    return false;
-                }
-
-                true
-            }
-            unknown => {
-                eprintln!("expr_stmt not a LetStatement. Got {}", unknown);
-                false
-            }
+    fn test_let_statement(let_stmt: &LetStatement, name: &str) -> bool {
+        if let_stmt.token_literal() != "let" {
+            eprintln!(
+                "let_stmt.token_literal() not 'let' Got {}",
+                let_stmt.token_literal()
+            );
+            return false;
         }
+
+        if let_stmt.name.value != name {
+            eprintln!(
+                "let_stmt.name.value not {}. Got {}",
+                name, let_stmt.name.value
+            );
+            return false;
+        }
+
+        if let_stmt.name.token_literal() != name {
+            eprintln!(
+                "let_stmt.token_literal() not {}. Got {}",
+                name,
+                let_stmt.name.token_literal()
+            );
+            return false;
+        }
+
+        true
     }
 
     fn test_integer_literal(il: &IntegerLiteral, value: i64) -> bool {
