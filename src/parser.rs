@@ -76,7 +76,7 @@ enum InfixParseFn {
     ParseCallExpression,
 }
 
-struct Parser<'a> {
+pub struct Parser<'a> {
     l: &'a mut Lexer,
     cur_token: Token,
     peek_token: Token,
@@ -86,7 +86,7 @@ struct Parser<'a> {
 }
 
 impl<'a> Parser<'a> {
-    fn new(l: &'a mut Lexer) -> Self {
+    pub fn new(l: &'a mut Lexer) -> Self {
         let cur_token = l.next_token();
         let peek_token = l.next_token();
 
@@ -122,7 +122,7 @@ impl<'a> Parser<'a> {
         p
     }
 
-    fn errors(&self) -> &Vec<String> {
+    pub fn errors(&self) -> &Vec<String> {
         &self.errors
     }
 
@@ -137,7 +137,7 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn parse_program(&mut self) -> Program {
+    pub fn parse_program(&mut self) -> Program {
         let mut program = ast::Program::new();
 
         while self.cur_token.token_type != TokenType::Eof {
