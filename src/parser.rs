@@ -61,13 +61,13 @@ impl From<&TokenType> for Precedence {
 }
 
 enum PrefixParseFn {
-    ParseIdentifier,
-    ParseIntegerLiteral,
-    ParsePrefixExpression,
-    ParseBoolean,
-    ParseGroupedExpression,
-    ParseIfExpression,
-    ParseFnLiteral,
+    Identifier,
+    IntegerLiteral,
+    PrefixExpression,
+    Boolean,
+    GroupedExpression,
+    IfExpression,
+    FnLiteral,
 }
 
 #[derive(Clone)]
@@ -99,15 +99,15 @@ impl<'a> Parser<'a> {
             infix_parse_fns: HashMap::new(),
         };
 
-        p.register_prefix(TokenType::Ident, PrefixParseFn::ParseIdentifier);
-        p.register_prefix(TokenType::Int, PrefixParseFn::ParseIntegerLiteral);
-        p.register_prefix(TokenType::Bang, PrefixParseFn::ParsePrefixExpression);
-        p.register_prefix(TokenType::Minus, PrefixParseFn::ParsePrefixExpression);
-        p.register_prefix(TokenType::True, PrefixParseFn::ParseBoolean);
-        p.register_prefix(TokenType::False, PrefixParseFn::ParseBoolean);
-        p.register_prefix(TokenType::LParen, PrefixParseFn::ParseGroupedExpression);
-        p.register_prefix(TokenType::If, PrefixParseFn::ParseIfExpression);
-        p.register_prefix(TokenType::Function, PrefixParseFn::ParseFnLiteral);
+        p.register_prefix(TokenType::Ident, PrefixParseFn::Identifier);
+        p.register_prefix(TokenType::Int, PrefixParseFn::IntegerLiteral);
+        p.register_prefix(TokenType::Bang, PrefixParseFn::PrefixExpression);
+        p.register_prefix(TokenType::Minus, PrefixParseFn::PrefixExpression);
+        p.register_prefix(TokenType::True, PrefixParseFn::Boolean);
+        p.register_prefix(TokenType::False, PrefixParseFn::Boolean);
+        p.register_prefix(TokenType::LParen, PrefixParseFn::GroupedExpression);
+        p.register_prefix(TokenType::If, PrefixParseFn::IfExpression);
+        p.register_prefix(TokenType::Function, PrefixParseFn::FnLiteral);
 
         p.register_infix(TokenType::Plus, InfixParseFn::ParseInfixExpression);
         p.register_infix(TokenType::Minus, InfixParseFn::ParseInfixExpression);
@@ -270,13 +270,13 @@ impl<'a> Parser<'a> {
 
         let mut left_expr = match prefix {
             Some(prefix_parse_fn) => match prefix_parse_fn {
-                PrefixParseFn::ParseIdentifier => Some(self.parse_identifier()),
-                PrefixParseFn::ParseIntegerLiteral => self.parse_integer_literal(),
-                PrefixParseFn::ParsePrefixExpression => Some(self.parse_prefix_expression()),
-                PrefixParseFn::ParseBoolean => Some(self.parse_boolean()),
-                PrefixParseFn::ParseGroupedExpression => self.parse_grouped_expression(),
-                PrefixParseFn::ParseIfExpression => self.parse_if_expression(),
-                PrefixParseFn::ParseFnLiteral => self.parse_function_literal(),
+                PrefixParseFn::Identifier => Some(self.parse_identifier()),
+                PrefixParseFn::IntegerLiteral => self.parse_integer_literal(),
+                PrefixParseFn::PrefixExpression => Some(self.parse_prefix_expression()),
+                PrefixParseFn::Boolean => Some(self.parse_boolean()),
+                PrefixParseFn::GroupedExpression => self.parse_grouped_expression(),
+                PrefixParseFn::IfExpression => self.parse_if_expression(),
+                PrefixParseFn::FnLiteral => self.parse_function_literal(),
             },
             None => {
                 self.no_prefix_parse_fn_error(self.cur_token.token_type);
