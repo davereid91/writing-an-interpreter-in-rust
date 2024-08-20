@@ -5,4 +5,4 @@ Things we need to fix:
 - Can we remove the token clones for all the token_literal() methods?
 - Tidy up the write! calls in tests
 - In `parse_call_arguments`, why do we return an Option instead of the empty vec?
-
+- Can we get rid of some of the optionals in our AST nodes and put in proper error handling?
