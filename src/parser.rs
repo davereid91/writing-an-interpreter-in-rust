@@ -2,9 +2,9 @@ use std::collections::HashMap;
 
 use crate::{
     ast::{
-        self, BlockStatement, BooleanExpression, CallExpression, ExpressionEnum,
+        self, BlockStatement, BooleanExpression, CallExpression, Expression,
         ExpressionStatement, FnLiteral, Identifier, IfExpression, InfixExpression, IntegerLiteral,
-        LetStatement, PrefixExpression, Program, ReturnStatement, StatementEnum,
+        LetStatement, PrefixExpression, Program, ReturnStatement, Statement,
     },
     lexer::Lexer,
     token::{Token, TokenType},
@@ -130,8 +130,8 @@ impl<'a> Parser<'a> {
         self.cur_token = std::mem::replace(&mut self.peek_token, self.l.next_token());
     }
 
-    fn parse_identifier(&self) -> ExpressionEnum {
-        ExpressionEnum::Identifier(Identifier {
+    fn parse_identifier(&self) -> Expression {
+        Expression::Identifier(Identifier {
             token: self.cur_token.clone(),
             value: self.cur_token.literal.clone(),
         })
@@ -151,7 +151,7 @@ impl<'a> Parser<'a> {
         program
     }
 
-    fn parse_statement(&mut self) -> Option<StatementEnum> {
+    fn parse_statement(&mut self) -> Option<Statement> {
         match self.cur_token.token_type {
             TokenType::Let => self.parse_let_statement(),
             TokenType::Return => self.parse_return_statement(),
@@ -159,7 +159,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn parse_let_statement(&mut self) -> Option<StatementEnum> {
+    fn parse_let_statement(&mut self) -> Option<Statement> {
         let let_token = self.cur_token.clone();
 
         if !self.expect_peek(TokenType::Ident) {
@@ -183,14 +183,14 @@ impl<'a> Parser<'a> {
             self.next_token();
         }
 
-        Some(StatementEnum::Let(LetStatement {
+        Some(Statement::Let(LetStatement {
             token: let_token,
             name,
             value,
         }))
     }
 
-    fn parse_return_statement(&mut self) -> Option<StatementEnum> {
+    fn parse_return_statement(&mut self) -> Option<Statement> {
         let return_token = self.cur_token.clone();
 
         self.next_token();
@@ -201,13 +201,13 @@ impl<'a> Parser<'a> {
             self.next_token();
         }
 
-        Some(StatementEnum::Return(ReturnStatement {
+        Some(Statement::Return(ReturnStatement {
             token: return_token,
             return_value,
         }))
     }
 
-    fn parse_expression_statement(&mut self) -> Option<StatementEnum> {
+    fn parse_expression_statement(&mut self) -> Option<Statement> {
         let expr_token = self.cur_token.clone();
         let expr = self.parse_expression(Precedence::Lowest.enum_index());
 
@@ -215,7 +215,7 @@ impl<'a> Parser<'a> {
             self.next_token();
         }
 
-        Some(StatementEnum::Expression(ExpressionStatement {
+        Some(Statement::Expression(ExpressionStatement {
             token: expr_token,
             expression: expr,
         }))
@@ -265,7 +265,7 @@ impl<'a> Parser<'a> {
         self.infix_parse_fns.insert(tt, fnc);
     }
 
-    fn parse_expression(&mut self, precedence: u8) -> Option<ExpressionEnum> {
+    fn parse_expression(&mut self, precedence: u8) -> Option<Expression> {
         let prefix = self.prefix_parse_fns.get(&self.cur_token.token_type);
 
         let mut left_expr = match prefix {
@@ -312,12 +312,12 @@ impl<'a> Parser<'a> {
         left_expr
     }
 
-    fn parse_integer_literal(&mut self) -> Option<ExpressionEnum> {
+    fn parse_integer_literal(&mut self) -> Option<Expression> {
         let int_literal_token = self.cur_token.clone();
         let value = self.cur_token.literal.parse::<i64>();
 
         match value {
-            Ok(int) => Some(ExpressionEnum::IntegerLiteral(IntegerLiteral {
+            Ok(int) => Some(Expression::IntegerLiteral(IntegerLiteral {
                 token: int_literal_token,
                 value: int,
             })),
@@ -329,29 +329,29 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn parse_prefix_expression(&mut self) -> ExpressionEnum {
+    fn parse_prefix_expression(&mut self) -> Expression {
         let prefix_expr_token = self.cur_token.clone();
         let operator = self.cur_token.literal.clone();
 
         self.next_token();
 
-        ExpressionEnum::Prefix(PrefixExpression {
+        Expression::Prefix(PrefixExpression {
             token: prefix_expr_token,
             operator,
             right: Box::new(self.parse_expression(Precedence::Prefix.enum_index())),
         })
     }
 
-    fn parse_call_expression(&mut self, function: Option<ExpressionEnum>) -> ExpressionEnum {
-        ExpressionEnum::CallExpression(CallExpression {
+    fn parse_call_expression(&mut self, function: Option<Expression>) -> Expression {
+        Expression::Call(CallExpression {
             token: self.cur_token.clone(),
             function: Box::new(function),
             arguments: self.parse_call_arguments(),
         })
     }
 
-    fn parse_call_arguments(&mut self) -> Option<Vec<ExpressionEnum>> {
-        let mut args: Vec<ExpressionEnum> = Vec::new();
+    fn parse_call_arguments(&mut self) -> Option<Vec<Expression>> {
+        let mut args: Vec<Expression> = Vec::new();
 
         if self.peek_token_is(TokenType::RParen) {
             self.next_token();
@@ -374,21 +374,21 @@ impl<'a> Parser<'a> {
         Some(args)
     }
 
-    fn parse_boolean(&self) -> ExpressionEnum {
-        ExpressionEnum::Boolean(BooleanExpression {
+    fn parse_boolean(&self) -> Expression {
+        Expression::Boolean(BooleanExpression {
             token: self.cur_token.clone(),
             value: self.cur_token_is(TokenType::True),
         })
     }
 
-    fn parse_infix_expression(&mut self, left: Option<ExpressionEnum>) -> ExpressionEnum {
+    fn parse_infix_expression(&mut self, left: Option<Expression>) -> Expression {
         let infix_expr_token = self.cur_token.clone();
         let operator = self.cur_token.literal.clone();
         let precedence = self.cur_precedence();
 
         self.next_token();
 
-        ExpressionEnum::Infix(InfixExpression {
+        Expression::Infix(InfixExpression {
             token: infix_expr_token,
             left: Box::new(left),
             operator,
@@ -396,7 +396,7 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn parse_grouped_expression(&mut self) -> Option<ExpressionEnum> {
+    fn parse_grouped_expression(&mut self) -> Option<Expression> {
         self.next_token();
 
         let exp = self.parse_expression(Precedence::Lowest.enum_index());
@@ -408,7 +408,7 @@ impl<'a> Parser<'a> {
         exp
     }
 
-    fn parse_if_expression(&mut self) -> Option<ExpressionEnum> {
+    fn parse_if_expression(&mut self) -> Option<Expression> {
         let if_token = self.cur_token.clone();
 
         if !self.expect_peek(TokenType::LParen) {
@@ -440,7 +440,7 @@ impl<'a> Parser<'a> {
             alternative = Some(self.parse_block_statement())
         }
 
-        Some(ExpressionEnum::If(IfExpression {
+        Some(Expression::If(IfExpression {
             token: if_token,
             condition: Box::new(condition),
             consequence,
@@ -468,7 +468,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn parse_function_literal(&mut self) -> Option<ExpressionEnum> {
+    fn parse_function_literal(&mut self) -> Option<Expression> {
         let fn_lit_token = self.cur_token.clone();
 
         if !self.expect_peek(TokenType::LParen) {
@@ -483,7 +483,7 @@ impl<'a> Parser<'a> {
 
         let body = self.parse_block_statement();
 
-        Some(ExpressionEnum::FnLiteral(FnLiteral {
+        Some(Expression::FnLiteral(FnLiteral {
             token: fn_lit_token,
             parameters,
             body,
@@ -532,9 +532,9 @@ impl<'a> Parser<'a> {
 mod tests {
     use std::any::Any;
 
-    use ast::Node;
+    // use ast::NodeTrait;
 
-    use crate::ast::StatementEnum;
+    use crate::ast::Statement;
 
     use super::*;
 
@@ -574,7 +574,7 @@ mod tests {
             assert_eq!(program.statements.len(), 1);
 
             match &program.statements[0] {
-                StatementEnum::Let(let_stmt) => {
+                Statement::Let(let_stmt) => {
                     assert!(test_let_statement(let_stmt, test.expected_identifier));
                     assert!(test_literal_expr(&let_stmt.value, test.expected_value));
                 }
@@ -615,8 +615,8 @@ mod tests {
             assert_eq!(program.statements.len(), 1);
 
             match &program.statements[0] {
-                StatementEnum::Return(return_stmt) => {
-                    assert_eq!(return_stmt.token_literal(), "return");
+                Statement::Return(return_stmt) => {
+                    assert_eq!(return_stmt.token.literal, "return");
                     assert!(test_literal_expr(
                         &return_stmt.return_value,
                         test.expected_value
@@ -647,19 +647,19 @@ mod tests {
         let stmt = &program.statements[0];
 
         match stmt {
-            StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
+            Statement::Expression(expr_stmt) => match &expr_stmt.expression {
                 Some(expr) => match expr {
-                    ExpressionEnum::Identifier(ident) => {
+                    Expression::Identifier(ident) => {
                         assert_eq!(
                             ident.value, "foobar",
                             "ident.value not 'foobar'. Got {}",
                             ident.value
                         );
                         assert_eq!(
-                            ident.token_literal(),
+                            ident.token.literal,
                             "foobar",
                             "ident.token_literal not 'foobar'. Got {}",
-                            ident.token_literal()
+                            ident.token.literal
                         );
                     }
                     other => panic!("exp not an Identifier. Got {}", other),
@@ -693,19 +693,19 @@ mod tests {
         let stmt = &program.statements[0];
 
         match stmt {
-            StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
+            Statement::Expression(expr_stmt) => match &expr_stmt.expression {
                 Some(expr) => match expr {
-                    ExpressionEnum::IntegerLiteral(int_expr) => {
+                    Expression::IntegerLiteral(int_expr) => {
                         assert_eq!(
                             int_expr.value, 5,
                             "int_expr.value not {}. Got {}",
                             5, int_expr.value
                         );
                         assert_eq!(
-                            int_expr.token_literal(),
+                            int_expr.token.literal,
                             "5",
                             "ident.token_literal not '5'. Got {}",
-                            int_expr.token_literal()
+                            int_expr.token.literal
                         );
                     }
                     other => panic!("exp not an IntegerLiteral. Got {}", other),
@@ -754,9 +754,9 @@ mod tests {
             let stmt = &program.statements[0];
 
             match stmt {
-                StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
+                Statement::Expression(expr_stmt) => match &expr_stmt.expression {
                     Some(expr_enum) => match expr_enum {
-                        ExpressionEnum::Boolean(bool_expr) => {
+                        Expression::Boolean(bool_expr) => {
                             assert_eq!(
                                 bool_expr.value, test.expected_bool,
                                 "bool_expr.value is not {}. Got {}",
@@ -820,9 +820,9 @@ mod tests {
             let stmt = &program.statements[0];
 
             match stmt {
-                StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
+                Statement::Expression(expr_stmt) => match &expr_stmt.expression {
                     Some(expr) => match expr {
-                        ExpressionEnum::Prefix(prefix_expr) => {
+                        Expression::Prefix(prefix_expr) => {
                             assert_eq!(
                                 prefix_expr.operator, test.operator,
                                 "prefix_expr.operator not '{}'. Got {}",
@@ -941,9 +941,9 @@ mod tests {
             let stmt = &program.statements[0];
 
             match stmt {
-                StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
+                Statement::Expression(expr_stmt) => match &expr_stmt.expression {
                     Some(expr_enum) => match expr_enum {
-                        ExpressionEnum::Infix(infix_expr) => assert!(test_infix_expr(
+                        Expression::Infix(infix_expr) => assert!(test_infix_expr(
                             infix_expr,
                             test.left_value,
                             test.operator,
@@ -1098,13 +1098,13 @@ mod tests {
         let stmt = &program.statements[0];
 
         match stmt {
-            StatementEnum::Expression(expr_stmt) => {
+            Statement::Expression(expr_stmt) => {
                 match &expr_stmt.expression {
                     Some(expr_enum) => match expr_enum {
-                        ExpressionEnum::If(if_expr) => {
+                        Expression::If(if_expr) => {
                             match &*if_expr.condition {
                                 Some(expr_enum) => match expr_enum {
-                                    ExpressionEnum::Infix(infix_expr) => {
+                                    Expression::Infix(infix_expr) => {
                                         assert!(test_infix_expr(infix_expr, &"x", "<", &"y"))
                                     }
                                     unknown => panic!(
@@ -1120,10 +1120,10 @@ mod tests {
                             let consequence = &if_expr.consequence.statements[0];
 
                             match &consequence {
-                                StatementEnum::Expression(consequence) => {
+                                Statement::Expression(consequence) => {
                                     match &consequence.expression {
                                     Some(consequence) => match consequence {
-                                        ExpressionEnum::Identifier(ident) => assert!(test_identifier(ident, "x")),
+                                        Expression::Identifier(ident) => assert!(test_identifier(ident, "x")),
                                         unknown => panic!("consequence.expression is not an Identifier. Got {}", unknown)
                                     }
                                     None => panic!("consequence.expression is None")
@@ -1173,13 +1173,13 @@ mod tests {
         let stmt = &program.statements[0];
 
         match stmt {
-            StatementEnum::Expression(expr_stmt) => {
+            Statement::Expression(expr_stmt) => {
                 match &expr_stmt.expression {
                     Some(expr_enum) => match expr_enum {
-                        ExpressionEnum::If(if_expr) => {
+                        Expression::If(if_expr) => {
                             match &*if_expr.condition {
                                 Some(expr_enum) => match expr_enum {
-                                    ExpressionEnum::Infix(infix_expr) => {
+                                    Expression::Infix(infix_expr) => {
                                         assert!(test_infix_expr(infix_expr, &"x", "<", &"y"))
                                     }
                                     unknown => panic!(
@@ -1195,10 +1195,10 @@ mod tests {
                             let consequence = &if_expr.consequence.statements[0];
 
                             match &consequence {
-                                StatementEnum::Expression(consequence) => {
+                                Statement::Expression(consequence) => {
                                     match &consequence.expression {
                                     Some(consequence) => match consequence {
-                                        ExpressionEnum::Identifier(ident) => assert!(test_identifier(ident, "x")),
+                                        Expression::Identifier(ident) => assert!(test_identifier(ident, "x")),
                                         unknown => panic!("consequence.expression is not an Identifier. Got {}", unknown)
                                     }
                                     None => panic!("consequence.expression is None")
@@ -1217,10 +1217,10 @@ mod tests {
                                     let alternative = &block_stmt.statements[0];
 
                                     match &alternative {
-                            StatementEnum::Expression(alternative) => {
+                            Statement::Expression(alternative) => {
                                 match &alternative.expression {
                                     Some(alternative) => match alternative {
-                                        ExpressionEnum::Identifier(ident) => assert!(test_identifier(ident, "y")),
+                                        Expression::Identifier(ident) => assert!(test_identifier(ident, "y")),
                                         unknown => panic!("alternative.expression is not an Identifier. Got {}", unknown)
                                     }
                                     None => panic!("alternative.expression is None")
@@ -1263,9 +1263,9 @@ mod tests {
         let stmt = &program.statements[0];
 
         match stmt {
-            StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
+            Statement::Expression(expr_stmt) => match &expr_stmt.expression {
                 Some(expr_enum) => match expr_enum {
-                    ExpressionEnum::FnLiteral(fn_lit) => {
+                    Expression::FnLiteral(fn_lit) => {
                         assert_eq!(fn_lit.parameters.len(), 2);
                         assert!(test_identifier(&fn_lit.parameters[0], "x"));
                         assert!(test_identifier(&fn_lit.parameters[1], "y"));
@@ -1273,9 +1273,9 @@ mod tests {
                         assert_eq!(fn_lit.body.statements.len(), 1);
 
                         match &fn_lit.body.statements[0] {
-                            StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
+                            Statement::Expression(expr_stmt) => match &expr_stmt.expression {
                                 Some(expr_enum) => match expr_enum {
-                                    ExpressionEnum::Infix(infix_expr) => test_infix_expr(infix_expr, &"x", "+", &"y"),
+                                    Expression::Infix(infix_expr) => test_infix_expr(infix_expr, &"x", "+", &"y"),
                                     unknown => panic!("fn_lit.body.statements[0] is not an Infix expression. Got {}", unknown)
                                 }
                                 None => panic!("fn_lit.body.statements[0] is None")
@@ -1329,9 +1329,9 @@ mod tests {
             let stmt = &program.statements[0];
 
             match stmt {
-                StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
+                Statement::Expression(expr_stmt) => match &expr_stmt.expression {
                     Some(expr_enum) => match expr_enum {
-                        ExpressionEnum::FnLiteral(fn_lit) => {
+                        Expression::FnLiteral(fn_lit) => {
                             assert_eq!(fn_lit.parameters.len(), test.expected_params.len());
 
                             for (i, ident) in test.expected_params.iter().enumerate() {
@@ -1369,29 +1369,29 @@ mod tests {
         let stmt = &program.statements[0];
 
         match stmt {
-            StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
+            Statement::Expression(expr_stmt) => match &expr_stmt.expression {
                 Some(expr_enum) => match expr_enum {
-                    ExpressionEnum::CallExpression(call_expr) => match &*call_expr.function {
+                    Expression::Call(call_expr) => match &*call_expr.function {
                         Some(call_fn) => match call_fn {
-                            ExpressionEnum::Identifier(identifier) => {
+                            Expression::Identifier(identifier) => {
                                 assert!(test_identifier(identifier, "add"));
                                 assert_eq!(call_expr.arguments.as_ref().unwrap().len(), 3);
 
                                 #[rustfmt::skip]
                             match &call_expr.arguments.as_ref().unwrap()[0] {
-                                ExpressionEnum::IntegerLiteral(il) => assert!(test_integer_literal(il, 1)),
+                                Expression::IntegerLiteral(il) => assert!(test_integer_literal(il, 1)),
                                 unknown => panic!("call_expr.arguments[0] is not an IntegerLiteral. Got {}", unknown)
                             };
 
                                 #[rustfmt::skip]
                             match &call_expr.arguments.as_ref().unwrap()[1] {
-                                ExpressionEnum::Infix(infix_expr) => assert!(test_infix_expr(infix_expr, &2, "*", &3)),
+                                Expression::Infix(infix_expr) => assert!(test_infix_expr(infix_expr, &2, "*", &3)),
                                 unknown => panic!("call_expr.arguments[1] is not an InfixExpression. Got {}", unknown)
                             };
 
                                 #[rustfmt::skip]
                             match &call_expr.arguments.as_ref().unwrap()[2] {
-                                ExpressionEnum::Infix(infix_expr) => assert!(test_infix_expr(infix_expr, &4, "+", &5)),
+                                Expression::Infix(infix_expr) => assert!(test_infix_expr(infix_expr, &4, "+", &5)),
                                 unknown => panic!("call_expr.arguments[2] is not an InfixExpression. Got {}", unknown)
                             };
                             }
@@ -1448,13 +1448,13 @@ mod tests {
             let stmt = &program.statements[0];
 
             match stmt {
-                StatementEnum::Expression(expr_stmt) => match &expr_stmt.expression {
+                Statement::Expression(expr_stmt) => match &expr_stmt.expression {
                     Some(expr_enum) => match expr_enum {
-                        ExpressionEnum::CallExpression(call_expr) => {
+                        Expression::Call(call_expr) => {
                             #[rustfmt::skip]
                             match &*call_expr.function {
                                 Some(call_fn) => match call_fn {
-                                    ExpressionEnum::Identifier(ident) => assert!(test_identifier(ident, test.expected_ident)),
+                                    Expression::Identifier(ident) => assert!(test_identifier(ident, test.expected_ident)),
                                     unknown => panic!("call_expr.function is not an Identifier. Got {}", unknown)
                                 },
                                 None => panic!("call_expr.function is None")
@@ -1485,10 +1485,10 @@ mod tests {
     }
 
     fn test_let_statement(let_stmt: &LetStatement, name: &str) -> bool {
-        if let_stmt.token_literal() != "let" {
+        if let_stmt.token.literal != "let" {
             eprintln!(
-                "let_stmt.token_literal() not 'let' Got {}",
-                let_stmt.token_literal()
+                "let_stmt.token.literal not 'let' Got {}",
+                let_stmt.token.literal
             );
             return false;
         }
@@ -1501,11 +1501,11 @@ mod tests {
             return false;
         }
 
-        if let_stmt.name.token_literal() != name {
+        if let_stmt.name.token.literal != name {
             eprintln!(
-                "let_stmt.token_literal() not {}. Got {}",
+                "let_stmt.token.literal not {}. Got {}",
                 name,
-                let_stmt.name.token_literal()
+                let_stmt.name.token.literal
             );
             return false;
         }
@@ -1519,11 +1519,11 @@ mod tests {
             return false;
         }
 
-        if il.token_literal() != value.to_string() {
+        if il.token.literal != value.to_string() {
             eprintln!(
-                "il.token_literal() not {}. Got {}",
+                "il.token.literal not {}. Got {}",
                 value,
-                il.token_literal()
+                il.token.literal
             );
             return false;
         }
@@ -1537,11 +1537,11 @@ mod tests {
             return false;
         }
 
-        if bo.token_literal() != value.to_string() {
+        if bo.token.literal != value.to_string() {
             eprintln!(
-                "bo.token_literal() not {}. Got {}",
+                "bo.token.literal not {}. Got {}",
                 value,
-                bo.token_literal()
+                bo.token.literal
             );
             return false;
         }
@@ -1580,11 +1580,11 @@ mod tests {
             return false;
         }
 
-        if ident.token_literal() != value {
+        if ident.token.literal != value {
             eprintln!(
                 "ident.token_literal() not {}. Got {}",
                 value,
-                ident.token_literal()
+                ident.token.literal
             );
             return false;
         }
@@ -1592,33 +1592,33 @@ mod tests {
         true
     }
 
-    fn test_literal_expr(expr: &Option<ExpressionEnum>, expected: &dyn Any) -> bool {
+    fn test_literal_expr(expr: &Option<Expression>, expected: &dyn Any) -> bool {
         if let Some(int_val) = expected.downcast_ref::<i32>() {
-            if let Some(ExpressionEnum::IntegerLiteral(il)) = expr {
+            if let Some(Expression::IntegerLiteral(il)) = expr {
                 return test_integer_literal(il, *int_val as i64);
             }
         }
 
         if let Some(int_val) = expected.downcast_ref::<i64>() {
-            if let Some(ExpressionEnum::IntegerLiteral(il)) = expr {
+            if let Some(Expression::IntegerLiteral(il)) = expr {
                 return test_integer_literal(il, *int_val);
             }
         }
 
         if let Some(str_val) = expected.downcast_ref::<&str>() {
-            if let Some(ExpressionEnum::Identifier(ident)) = expr {
+            if let Some(Expression::Identifier(ident)) = expr {
                 return test_identifier(ident, str_val);
             }
         }
 
         if let Some(str_val) = expected.downcast_ref::<String>() {
-            if let Some(ExpressionEnum::Identifier(ident)) = expr {
+            if let Some(Expression::Identifier(ident)) = expr {
                 return test_identifier(ident, str_val);
             }
         }
 
         if let Some(bool_val) = expected.downcast_ref::<bool>() {
-            if let Some(ExpressionEnum::Boolean(bool_expr)) = expr {
+            if let Some(Expression::Boolean(bool_expr)) = expr {
                 return test_boolean_literal(bool_expr, *bool_val);
             }
         }

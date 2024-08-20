@@ -1,13 +1,45 @@
-use crate::{ast::{Node, Program}, object::ObjectEnum};
+use crate::{ast::{Expression, Node, Statement}, object::Object};
 
-pub fn eval(node: impl Node) -> Option<ObjectEnum> {
+pub fn eval(node: Node) -> Option<Object> {
+    match node {
+        Node::Program(program) => eval_statements(&program.statements),
+        Node::Statement(statement) => eval_statement(&statement),
+        Node::Expression(expression) => eval_expression(&expression)
+    }
+}
 
-    None
+fn eval_expression(expression: &Expression) -> Option<Object> {
+    match expression {
+        Expression::IntegerLiteral(int) => Some(Object::Integer(int.value)),
+        _ => todo!()
+    }
+}
+
+fn eval_statement(statement: &Statement) -> Option<Object> {
+    match statement {
+        Statement::Expression(expr_stmt) => {
+            match &expr_stmt.expression {
+                Some(expression) => eval_expression(expression),
+                None => None
+            }
+        }
+        _ => todo!()
+    }
+}
+
+fn eval_statements(statements: &[Statement]) -> Option<Object> {
+    let mut result = None;
+
+    for statement in statements {
+        result = eval_statement(statement)    
+    }
+
+    result
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::{ast, lexer::Lexer, object::ObjectEnum, parser::Parser};
+    use crate::{ast, lexer::Lexer, object::Object, parser::Parser};
 
     use super::*;
 
@@ -30,24 +62,23 @@ mod tests {
         ];
 
         for test in tests {
-            let evaluated = test_eval(test.input);
+            let evaluated = test_eval(test.input).unwrap();
             assert!(test_integer_object(&evaluated, test.expected));
         }
     }
 
-    fn test_eval(input: &str) -> ObjectEnum {
+    fn test_eval(input: &str) -> Option<Object> {
         let mut l = Lexer::new(input.to_string());
         let mut p = Parser::new(&mut l);
 
         let program = p.parse_program();
 
-        eval(program);
-        todo!();
+        eval(Node::Program(program))
     }
 
-    fn test_integer_object(obj: &ObjectEnum, expected: i64) -> bool {
+    fn test_integer_object(obj: &Object, expected: i64) -> bool {
         match obj {
-            ObjectEnum::Integer(int) => {
+            Object::Integer(int) => {
                 if *int != expected {
                     eprintln!("Object is not an Integer. Got {}", obj);
                     return false;
