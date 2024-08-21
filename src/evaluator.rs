@@ -11,6 +11,10 @@ pub fn eval(node: Node) -> Option<Object> {
 fn eval_expression(expression: &Expression) -> Option<Object> {
     match expression {
         Expression::IntegerLiteral(int) => Some(Object::Integer(int.value)),
+        Expression::Boolean(bool) => Some(Object::Boolean(bool.value)),
+        Expression::Prefix(prefix) => {
+            todo!()
+        }
         _ => todo!()
     }
 }
@@ -67,6 +71,70 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_eval_boolean_expression() {
+        struct Test<'a> {
+            input: &'a str,
+            expected: bool,
+        }
+
+        let tests = [
+            Test {
+                input: "true",
+                expected: true,
+            },
+            Test {
+                input: "false",
+                expected: false,
+            },
+        ];
+
+        for test in tests {
+            let evaluated = test_eval(test.input).unwrap();
+            assert!(test_boolean_object(&evaluated, test.expected));
+        }
+    }
+
+    #[test]
+    fn test_eval_bang_expression() {
+        struct Test<'a> {
+            input: &'a str,
+            expected: bool,
+        }
+
+        let tests = [
+            Test {
+                input: "!true",
+                expected: false,
+            },
+            Test {
+                input: "!false",
+                expected: true,
+            },
+            Test {
+                input: "!5",
+                expected: false,
+            },
+            Test {
+                input: "!!true",
+                expected: true,
+            },
+            Test {
+                input: "!!false",
+                expected: true,
+            },
+            Test {
+                input: "!!5",
+                expected: true,
+            },
+        ];
+
+        for test in tests {
+            let evaluated = test_eval(test.input).unwrap();
+            assert!(test_boolean_object(&evaluated, test.expected));
+        }
+    }
+
     fn test_eval(input: &str) -> Option<Object> {
         let mut l = Lexer::new(input.to_string());
         let mut p = Parser::new(&mut l);
@@ -80,7 +148,7 @@ mod tests {
         match obj {
             Object::Integer(int) => {
                 if *int != expected {
-                    eprintln!("Object is not an Integer. Got {}", obj);
+                    eprintln!("int ({}) is not equal to expected ({}).", *int, expected);
                     return false;
                 }
 
@@ -88,6 +156,23 @@ mod tests {
             }
             unknown => {
                 eprintln!("Object is not an Integer. Got {}", unknown);
+                false
+            }
+        }
+    }
+
+    fn test_boolean_object(obj: &Object, expected: bool) -> bool {
+        match obj {
+            Object::Boolean(bool) => {
+                if *bool != expected {
+                    eprintln!("bool ({}) is not equal to expected ({}).", *bool, expected);
+                    return false;
+                }
+
+                true
+            }
+            unknown => {
+                eprintln!("Object is not an Boolean. Got {}", unknown);
                 false
             }
         }
