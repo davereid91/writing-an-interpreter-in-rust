@@ -167,7 +167,7 @@ impl<'a> Parser<'a> {
         let let_token = self.cur_token.clone();
 
         if !self.expect_peek(TokenType::Ident) {
-            return Err(format!("Peek TokenType is not an Ident"));
+            return Err("Peek TokenType is not an Ident".to_string());
         }
 
         let name = Identifier {
@@ -176,7 +176,7 @@ impl<'a> Parser<'a> {
         };
 
         if !self.expect_peek(TokenType::Assign) {
-            return Err(format!("Peek TokenType is not an Assign"));
+            return Err("Peek TokenType is not an Assign".to_string());
         }
 
         self.next_token();
@@ -368,7 +368,7 @@ impl<'a> Parser<'a> {
         }
 
         if !self.expect_peek(TokenType::RParen) {
-            return Err(format!("Peek TokenType is not an RParen"));
+            return Err("Peek TokenType is not an RParen".to_string());
         }
 
         Ok(args)
@@ -402,7 +402,7 @@ impl<'a> Parser<'a> {
         let exp = self.parse_expression(Precedence::Lowest.enum_index());
 
         if !self.expect_peek(TokenType::RParen) {
-            return Err(format!("Peek token is not RParen"));
+            return Err("Peek token is not RParen".to_string());
         }
 
         exp
@@ -412,7 +412,7 @@ impl<'a> Parser<'a> {
         let if_token = self.cur_token.clone();
 
         if !self.expect_peek(TokenType::LParen) {
-            return Err(format!("Peek token is not LParen"));
+            return Err("Peek token is not LParen".to_string());
         }
 
         self.next_token();
@@ -420,11 +420,11 @@ impl<'a> Parser<'a> {
         let condition = self.parse_expression(Precedence::Lowest.enum_index())?;
 
         if !self.expect_peek(TokenType::RParen) {
-            return Err(format!("Peek token is not RParen"));
+            return Err("Peek token is not RParen".to_string());
         }
 
         if !self.expect_peek(TokenType::LBrace) {
-            return Err(format!("Peek token is not LBrace"));
+            return Err("Peek token is not LBrace".to_string());
         }
 
         let consequence = self.parse_block_statement()?;
@@ -434,7 +434,7 @@ impl<'a> Parser<'a> {
             self.next_token();
 
             if !self.expect_peek(TokenType::LBrace) {
-                return Err(format!("Peek token is not LBrace"));
+                return Err("Peek token is not LBrace".to_string());
             }
 
             alternative = Some(self.parse_block_statement()?)
@@ -472,13 +472,13 @@ impl<'a> Parser<'a> {
         let fn_lit_token = self.cur_token.clone();
 
         if !self.expect_peek(TokenType::LParen) {
-            return Err(format!("Peek token is not LParen"));
+            return Err("Peek token is not LParen".to_string());
         }
 
         let parameters = self.parse_function_parameters()?;
 
         if !self.expect_peek(TokenType::LBrace) {
-            return Err(format!("Peek token is not LBrace"));
+            return Err("Peek token is not LBrace".to_string());
         }
 
         let body = self.parse_block_statement()?;

@@ -17,7 +17,7 @@ fn eval_expression(expression: &Expression) -> Result<Object, EvalError> {
     match expression {
         Expression::IntegerLiteral(int) => Ok(Object::Integer(int.value)),
         Expression::Boolean(bool) => Ok(Object::Boolean(bool.value)),
-        Expression::Prefix(prefix) => {
+        Expression::Prefix(_prefix) => {
             todo!()
         }
         _ => todo!(),
@@ -43,7 +43,7 @@ fn eval_statements(statements: &[Statement]) -> Result<Object, EvalError> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{ast, lexer::Lexer, object::Object, parser::Parser};
+    use crate::{lexer::Lexer, object::Object, parser::Parser};
 
     use super::*;
 
