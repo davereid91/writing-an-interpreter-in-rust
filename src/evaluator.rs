@@ -17,8 +17,14 @@ fn eval_expression(expression: &Expression) -> Result<Object, EvalError> {
     match expression {
         Expression::IntegerLiteral(int) => Ok(Object::Integer(int.value)),
         Expression::Boolean(bool) => Ok(Object::Boolean(bool.value)),
-        Expression::Prefix(_prefix) => {
-            todo!()
+        Expression::Prefix(prefix) => {
+            let right = eval_expression(&prefix.right)?;
+            Ok(eval_prefix_expression(&prefix.operator, &right))
+        }
+        Expression::Infix(infix) => {
+            let left = eval_expression(&infix.left)?;
+            let right = eval_expression(&infix.right)?;
+            Ok(eval_infix_expression(&infix.operator, &left, &right))
         }
         _ => todo!(),
     }
@@ -41,6 +47,65 @@ fn eval_statements(statements: &[Statement]) -> Result<Object, EvalError> {
     Ok(result)
 }
 
+fn eval_prefix_expression(operator: &str, right: &Object) -> Object {
+    match operator {
+        "!" => eval_bang_operator_expression(right),
+        "-" => eval_minus_prefix_operator_expression(right),
+        _ => Object::Null
+    }
+}
+
+fn eval_infix_expression(operator: &str, left: &Object, right: &Object) -> Object {
+    if let Object::Integer(int_left) = left {
+        if let Object::Integer(int_right) = right {
+            return eval_integer_infix_expression(operator, *int_left, *int_right);
+        }
+    }
+
+    if let Object::Boolean(bool_left) = left {
+        if let Object::Boolean(bool_right) = right {
+            return match operator {
+                "==" => Object::Boolean(bool_left == bool_right),
+                "!=" => Object::Boolean(bool_left != bool_right),
+                _ => Object::Null
+            }
+        }
+    }
+
+    Object::Null
+}
+
+fn eval_bang_operator_expression(right: &Object) -> Object {
+    match right {
+        Object::Boolean(bool) => Object::Boolean(!bool),
+        Object::Null => Object::Boolean(true),
+        _ => Object::Boolean(false)
+    }
+}
+
+fn eval_minus_prefix_operator_expression(right: &Object) -> Object {
+    if let Object::Integer(int) = right {
+        Object::Integer(-int)
+    } else {
+        Object::Null
+    }
+}
+
+fn eval_integer_infix_expression(operator: &str, int_left: i64, int_right: i64) -> Object {
+    match operator {
+        "+" => Object::Integer(int_left + int_right),
+        "-" => Object::Integer(int_left - int_right),
+        "*" => Object::Integer(int_left * int_right),
+        "/" => Object::Integer(int_left / int_right),
+        "<" => Object::Boolean(int_left < int_right),
+        ">" => Object::Boolean(int_left > int_right),
+        "==" => Object::Boolean(int_left == int_right),
+        "!=" => Object::Boolean(int_left != int_right),
+        _ => Object::Null
+    }
+}
+
+
 #[cfg(test)]
 mod tests {
     use crate::{lexer::Lexer, object::Object, parser::Parser};
@@ -62,6 +127,58 @@ mod tests {
             Test {
                 input: "10",
                 expected: 10,
+            },
+            Test {
+                input: "-5",
+                expected: -5,
+            },
+            Test {
+                input: "-10",
+                expected: -10,
+            },
+            Test {
+                input: "5 + 5 + 5 + 5 - 10",
+                expected: 10,
+            },
+            Test {
+                input: "2 * 2 * 2 * 2 * 2",
+                expected: 32,
+            },
+            Test {
+                input: "-50 + 100 + -50",
+                expected: 0,
+            },
+            Test {
+                input: "5 * 2 + 10",
+                expected: 20,
+            },
+            Test {
+                input: "5 + 2 * 10",
+                expected: 25,
+            },
+            Test {
+                input: "20 + 2 * -10",
+                expected: 0,
+            },
+            Test {
+                input: "50 / 2 * 2 + 10",
+                expected: 60,
+            },
+            Test {
+                input: "2 * (5 + 10)",
+                expected: 30,
+            },
+            Test {
+                input: "3 * 3 * 3 + 10",
+                expected: 37,
+            },
+            Test {
+                input: "3 * (3 * 3) + 10",
+                expected: 37,
+            },
+            Test {
+                input: "(5 + 10 * 2 + 15 / 3) * 2 + -10",
+                expected: 50,
             },
         ];
 
@@ -86,6 +203,74 @@ mod tests {
             Test {
                 input: "false",
                 expected: false,
+            },
+            Test {
+                input: "1 < 2",
+                expected: true,
+            },
+            Test {
+                input: "1 > 2",
+                expected: false,
+            },
+            Test {
+                input: "1 < 1",
+                expected: false,
+            },
+            Test {
+                input: "1 > 1",
+                expected: false,
+            },
+            Test {
+                input: "1 == 1",
+                expected: true,
+            },
+            Test {
+                input: "1 != 1",
+                expected: false,
+            },
+            Test {
+                input: "1 == 2",
+                expected: false,
+            },
+            Test {
+                input: "1 != 2",
+                expected: true,
+            },
+            Test {
+                input: "true == true",
+                expected: true,
+            },
+            Test {
+                input: "false == false",
+                expected: true,
+            },
+            Test {
+                input: "true == false",
+                expected: false,
+            },
+            Test {
+                input: "true != false",
+                expected: true,
+            },
+            Test {
+                input: "false != true",
+                expected: true,
+            },
+            Test {
+                input: "(1 < 2) == true",
+                expected: true,
+            },
+            Test {
+                input: "(1 < 2) == false",
+                expected: false,
+            },
+            Test {
+                input: "(1 > 2) == true",
+                expected: false,
+            },
+            Test {
+                input: "(1 > 2) == false",
+                expected: true,
             },
         ];
 
@@ -121,7 +306,7 @@ mod tests {
             },
             Test {
                 input: "!!false",
-                expected: true,
+                expected: false,
             },
             Test {
                 input: "!!5",
