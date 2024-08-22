@@ -51,7 +51,7 @@ fn eval_prefix_expression(operator: &str, right: &Object) -> Object {
     match operator {
         "!" => eval_bang_operator_expression(right),
         "-" => eval_minus_prefix_operator_expression(right),
-        _ => Object::Null
+        _ => Object::Null,
     }
 }
 
@@ -67,8 +67,8 @@ fn eval_infix_expression(operator: &str, left: &Object, right: &Object) -> Objec
             return match operator {
                 "==" => Object::Boolean(bool_left == bool_right),
                 "!=" => Object::Boolean(bool_left != bool_right),
-                _ => Object::Null
-            }
+                _ => Object::Null,
+            };
         }
     }
 
@@ -79,7 +79,7 @@ fn eval_bang_operator_expression(right: &Object) -> Object {
     match right {
         Object::Boolean(bool) => Object::Boolean(!bool),
         Object::Null => Object::Boolean(true),
-        _ => Object::Boolean(false)
+        _ => Object::Boolean(false),
     }
 }
 
@@ -101,10 +101,9 @@ fn eval_integer_infix_expression(operator: &str, int_left: i64, int_right: i64) 
         ">" => Object::Boolean(int_left > int_right),
         "==" => Object::Boolean(int_left == int_right),
         "!=" => Object::Boolean(int_left != int_right),
-        _ => Object::Null
+        _ => Object::Null,
     }
 }
-
 
 #[cfg(test)]
 mod tests {
