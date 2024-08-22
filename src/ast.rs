@@ -5,7 +5,7 @@ use crate::token::Token;
 pub enum Node {
     Program(Program),
     Statement(Statement),
-    Expression(Expression)
+    Expression(Expression),
 }
 
 pub struct Program {
@@ -36,19 +36,19 @@ pub enum Expression {
 pub struct LetStatement {
     pub token: Token,
     pub name: Identifier,
-    pub value: Option<Expression>,
+    pub value: Expression,
 }
 
 #[derive(Debug)]
 pub struct ReturnStatement {
     pub token: Token,
-    pub return_value: Option<Expression>,
+    pub return_value: Expression,
 }
 
 #[derive(Debug)]
 pub struct ExpressionStatement {
     pub token: Token,
-    pub expression: Option<Expression>,
+    pub expression: Expression,
 }
 
 #[derive(Debug)]
@@ -73,15 +73,15 @@ pub struct IntegerLiteral {
 pub struct PrefixExpression {
     pub token: Token,
     pub operator: String,
-    pub right: Box<Option<Expression>>,
+    pub right: Box<Expression>,
 }
 
 #[derive(Debug)]
 pub struct InfixExpression {
     pub token: Token,
-    pub left: Box<Option<Expression>>,
+    pub left: Box<Expression>,
     pub operator: String,
-    pub right: Box<Option<Expression>>,
+    pub right: Box<Expression>,
 }
 
 #[derive(Debug)]
@@ -93,7 +93,7 @@ pub struct BooleanExpression {
 #[derive(Debug)]
 pub struct IfExpression {
     pub token: Token,
-    pub condition: Box<Option<Expression>>,
+    pub condition: Box<Expression>,
     pub consequence: BlockStatement,
     pub alternative: Option<BlockStatement>,
 }
@@ -108,8 +108,8 @@ pub struct FnLiteral {
 #[derive(Debug)]
 pub struct CallExpression {
     pub token: Token,
-    pub function: Box<Option<Expression>>,
-    pub arguments: Option<Vec<Expression>>,
+    pub function: Box<Expression>,
+    pub arguments: Vec<Expression>,
 }
 
 impl Display for Node {
@@ -117,7 +117,7 @@ impl Display for Node {
         match self {
             Node::Program(program) => program.fmt(f),
             Node::Statement(statement) => statement.fmt(f),
-            Node::Expression(expression) => expression.fmt(f)
+            Node::Expression(expression) => expression.fmt(f),
         }
     }
 }
@@ -178,11 +178,7 @@ impl Display for Expression {
 impl Display for LetStatement {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{} {} = ", self.token.literal, self.name)?;
-
-        if let Some(value) = self.value.as_ref() {
-            write!(f, "{}", value)?;
-        }
-
+        write!(f, "{}", self.value)?;
         write!(f, ";")
     }
 }
@@ -190,21 +186,14 @@ impl Display for LetStatement {
 impl Display for ReturnStatement {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{} = ", self.token.literal)?;
-
-        if let Some(value) = self.return_value.as_ref() {
-            write!(f, "{}", value)?;
-        }
-
+        write!(f, "{}", self.return_value)?;
         write!(f, ";")
     }
 }
 
 impl Display for ExpressionStatement {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self.expression.as_ref() {
-            Some(value) => write!(f, "{}", value),
-            None => write!(f, "None"),
-        }
+        write!(f, "{}", self.expression)
     }
 }
 
@@ -237,12 +226,7 @@ impl Display for PrefixExpression {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "(")?;
         write!(f, "{}", self.operator)?;
-
-        match self.right.as_ref() {
-            Some(expr_enum) => write!(f, "{}", expr_enum)?,
-            None => write!(f, "None")?,
-        }
-
+        write!(f, "{}", self.right)?;
         write!(f, ")")
     }
 }
@@ -250,18 +234,9 @@ impl Display for PrefixExpression {
 impl Display for InfixExpression {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "(")?;
-        match self.left.as_ref() {
-            Some(expr_enum) => write!(f, "{}", expr_enum)?,
-            None => write!(f, "None")?,
-        }
-
+        write!(f, "{}", self.left)?;
         write!(f, " {} ", self.operator)?;
-
-        match self.right.as_ref() {
-            Some(expr_enum) => write!(f, "{}", expr_enum)?,
-            None => write!(f, "None")?,
-        }
-
+        write!(f, "{}", self.right)?;
         write!(f, ")")
     }
 }
@@ -275,12 +250,7 @@ impl Display for BooleanExpression {
 impl Display for IfExpression {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "if")?;
-
-        match self.condition.as_ref() {
-            Some(condition) => write!(f, "{}", condition)?,
-            None => write!(f, "None")?,
-        };
-
+        write!(f, "{}", self.condition)?;
         write!(f, " {}", self.consequence)?;
 
         if let Some(alternative) = &self.alternative {
@@ -315,13 +285,8 @@ impl Display for CallExpression {
         write!(
             f,
             "{}({})",
-            match &*self.function {
-                Some(call_fn) => call_fn.to_string(),
-                None => "None".to_string(),
-            },
+            &*self.function.to_string(),
             self.arguments
-                .as_ref()
-                .unwrap_or(&Vec::new())
                 .iter()
                 .map(|arg| arg.to_string())
                 .collect::<Vec<String>>()
@@ -351,13 +316,13 @@ mod tests {
                     },
                     value: "myVar".to_string(),
                 },
-                value: Some(Expression::Identifier(Identifier {
+                value: Expression::Identifier(Identifier {
                     token: Token {
                         token_type: TokenType::Ident,
                         literal: "anotherVar".to_string(),
                     },
                     value: "anotherVar".to_string(),
-                })),
+                }),
             })],
         };
 

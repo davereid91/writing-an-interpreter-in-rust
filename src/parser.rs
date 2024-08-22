@@ -2,9 +2,9 @@ use std::collections::HashMap;
 
 use crate::{
     ast::{
-        self, BlockStatement, BooleanExpression, CallExpression, Expression,
-        ExpressionStatement, FnLiteral, Identifier, IfExpression, InfixExpression, IntegerLiteral,
-        LetStatement, PrefixExpression, Program, ReturnStatement, Statement,
+        self, BlockStatement, BooleanExpression, CallExpression, Expression, ExpressionStatement,
+        FnLiteral, Identifier, IfExpression, InfixExpression, IntegerLiteral, LetStatement,
+        PrefixExpression, Program, ReturnStatement, Statement,
     },
     lexer::Lexer,
     token::{Token, TokenType},
@@ -76,11 +76,14 @@ enum InfixParseFn {
     ParseCallExpression,
 }
 
+type ParseError = String;
+type ParseErrors = Vec<ParseError>;
+
 pub struct Parser<'a> {
     l: &'a mut Lexer,
     cur_token: Token,
     peek_token: Token,
-    errors: Vec<String>,
+    errors: ParseErrors,
     prefix_parse_fns: HashMap<TokenType, PrefixParseFn>,
     infix_parse_fns: HashMap<TokenType, InfixParseFn>,
 }
@@ -141,8 +144,9 @@ impl<'a> Parser<'a> {
         let mut program = ast::Program::new();
 
         while self.cur_token.token_type != TokenType::Eof {
-            if let Some(stmt) = self.parse_statement() {
-                program.statements.push(stmt);
+            match self.parse_statement() {
+                Ok(statement) => program.statements.push(statement),
+                Err(err) => self.errors.push(err),
             }
 
             self.next_token();
@@ -151,7 +155,7 @@ impl<'a> Parser<'a> {
         program
     }
 
-    fn parse_statement(&mut self) -> Option<Statement> {
+    fn parse_statement(&mut self) -> Result<Statement, ParseError> {
         match self.cur_token.token_type {
             TokenType::Let => self.parse_let_statement(),
             TokenType::Return => self.parse_return_statement(),
@@ -159,11 +163,11 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn parse_let_statement(&mut self) -> Option<Statement> {
+    fn parse_let_statement(&mut self) -> Result<Statement, ParseError> {
         let let_token = self.cur_token.clone();
 
         if !self.expect_peek(TokenType::Ident) {
-            return None;
+            return Err(format!("Peek TokenType is not an Ident"));
         }
 
         let name = Identifier {
@@ -172,50 +176,50 @@ impl<'a> Parser<'a> {
         };
 
         if !self.expect_peek(TokenType::Assign) {
-            return None;
+            return Err(format!("Peek TokenType is not an Assign"));
         }
 
         self.next_token();
 
-        let value = self.parse_expression(Precedence::Lowest.enum_index());
+        let value = self.parse_expression(Precedence::Lowest.enum_index())?;
 
         if self.peek_token_is(TokenType::Semicolon) {
             self.next_token();
         }
 
-        Some(Statement::Let(LetStatement {
+        Ok(Statement::Let(LetStatement {
             token: let_token,
             name,
             value,
         }))
     }
 
-    fn parse_return_statement(&mut self) -> Option<Statement> {
+    fn parse_return_statement(&mut self) -> Result<Statement, ParseError> {
         let return_token = self.cur_token.clone();
 
         self.next_token();
 
-        let return_value = self.parse_expression(Precedence::Lowest.enum_index());
+        let return_value = self.parse_expression(Precedence::Lowest.enum_index())?;
 
         if self.peek_token_is(TokenType::Semicolon) {
             self.next_token();
         }
 
-        Some(Statement::Return(ReturnStatement {
+        Ok(Statement::Return(ReturnStatement {
             token: return_token,
             return_value,
         }))
     }
 
-    fn parse_expression_statement(&mut self) -> Option<Statement> {
+    fn parse_expression_statement(&mut self) -> Result<Statement, ParseError> {
         let expr_token = self.cur_token.clone();
-        let expr = self.parse_expression(Precedence::Lowest.enum_index());
+        let expr = self.parse_expression(Precedence::Lowest.enum_index())?;
 
         if self.peek_token_is(TokenType::Semicolon) {
             self.next_token();
         }
 
-        Some(Statement::Expression(ExpressionStatement {
+        Ok(Statement::Expression(ExpressionStatement {
             token: expr_token,
             expression: expr,
         }))
@@ -265,22 +269,24 @@ impl<'a> Parser<'a> {
         self.infix_parse_fns.insert(tt, fnc);
     }
 
-    fn parse_expression(&mut self, precedence: u8) -> Option<Expression> {
+    fn parse_expression(&mut self, precedence: u8) -> Result<Expression, ParseError> {
         let prefix = self.prefix_parse_fns.get(&self.cur_token.token_type);
 
         let mut left_expr = match prefix {
             Some(prefix_parse_fn) => match prefix_parse_fn {
-                PrefixParseFn::Identifier => Some(self.parse_identifier()),
-                PrefixParseFn::IntegerLiteral => self.parse_integer_literal(),
-                PrefixParseFn::PrefixExpression => Some(self.parse_prefix_expression()),
-                PrefixParseFn::Boolean => Some(self.parse_boolean()),
-                PrefixParseFn::GroupedExpression => self.parse_grouped_expression(),
-                PrefixParseFn::IfExpression => self.parse_if_expression(),
-                PrefixParseFn::FnLiteral => self.parse_function_literal(),
+                PrefixParseFn::Identifier => self.parse_identifier(),
+                PrefixParseFn::IntegerLiteral => self.parse_integer_literal()?,
+                PrefixParseFn::PrefixExpression => self.parse_prefix_expression()?,
+                PrefixParseFn::Boolean => self.parse_boolean(),
+                PrefixParseFn::GroupedExpression => self.parse_grouped_expression()?,
+                PrefixParseFn::IfExpression => self.parse_if_expression()?,
+                PrefixParseFn::FnLiteral => self.parse_function_literal()?,
             },
             None => {
-                self.no_prefix_parse_fn_error(self.cur_token.token_type);
-                return None;
+                return Err(format!(
+                    "no prefix parse function for {:?} found",
+                    self.cur_token.token_type
+                ));
             }
         };
 
@@ -291,71 +297,65 @@ impl<'a> Parser<'a> {
                 .cloned();
 
             if infix.is_none() {
-                return left_expr;
+                return Ok(left_expr);
             }
 
             self.next_token();
 
-            left_expr = match infix {
-                Some(infix) => match infix {
-                    InfixParseFn::ParseInfixExpression => {
-                        Some(self.parse_infix_expression(left_expr))
-                    }
-                    InfixParseFn::ParseCallExpression => {
-                        Some(self.parse_call_expression(left_expr))
-                    }
-                },
-                None => panic!("Should not make it here as we already check if infix is none"),
+            if let Some(infix) = infix {
+                left_expr = match infix {
+                    InfixParseFn::ParseInfixExpression => self.parse_infix_expression(left_expr)?,
+                    InfixParseFn::ParseCallExpression => self.parse_call_expression(left_expr)?,
+                }
             }
         }
 
-        left_expr
+        Ok(left_expr)
     }
 
-    fn parse_integer_literal(&mut self) -> Option<Expression> {
+    fn parse_integer_literal(&mut self) -> Result<Expression, ParseError> {
         let int_literal_token = self.cur_token.clone();
         let value = self.cur_token.literal.parse::<i64>();
 
         match value {
-            Ok(int) => Some(Expression::IntegerLiteral(IntegerLiteral {
+            Ok(int) => Ok(Expression::IntegerLiteral(IntegerLiteral {
                 token: int_literal_token,
                 value: int,
             })),
-            Err(_) => {
-                let msg = format!("could not parse {} as integer", self.cur_token.literal);
-                self.errors.push(msg);
-                None
-            }
+            Err(_) => Err(format!(
+                "could not parse {} as integer",
+                self.cur_token.literal
+            )),
         }
     }
 
-    fn parse_prefix_expression(&mut self) -> Expression {
+    fn parse_prefix_expression(&mut self) -> Result<Expression, ParseError> {
         let prefix_expr_token = self.cur_token.clone();
         let operator = self.cur_token.literal.clone();
 
         self.next_token();
 
-        Expression::Prefix(PrefixExpression {
+        Ok(Expression::Prefix(PrefixExpression {
             token: prefix_expr_token,
             operator,
-            right: Box::new(self.parse_expression(Precedence::Prefix.enum_index())),
-        })
+            right: Box::new(self.parse_expression(Precedence::Prefix.enum_index())?),
+        }))
     }
 
-    fn parse_call_expression(&mut self, function: Option<Expression>) -> Expression {
-        Expression::Call(CallExpression {
+    fn parse_call_expression(&mut self, function: Expression) -> Result<Expression, ParseError> {
+        Ok(Expression::Call(CallExpression {
             token: self.cur_token.clone(),
             function: Box::new(function),
-            arguments: self.parse_call_arguments(),
-        })
+            arguments: self.parse_call_arguments()?,
+        }))
     }
 
-    fn parse_call_arguments(&mut self) -> Option<Vec<Expression>> {
+    fn parse_call_arguments(&mut self) -> Result<Vec<Expression>, ParseError> {
         let mut args: Vec<Expression> = Vec::new();
 
         if self.peek_token_is(TokenType::RParen) {
             self.next_token();
-            return Some(args);
+            return Ok(args);
         }
 
         self.next_token();
@@ -368,10 +368,10 @@ impl<'a> Parser<'a> {
         }
 
         if !self.expect_peek(TokenType::RParen) {
-            return None;
+            return Err(format!("Peek TokenType is not an RParen"));
         }
 
-        Some(args)
+        Ok(args)
     }
 
     fn parse_boolean(&self) -> Expression {
@@ -381,66 +381,66 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn parse_infix_expression(&mut self, left: Option<Expression>) -> Expression {
+    fn parse_infix_expression(&mut self, left: Expression) -> Result<Expression, ParseError> {
         let infix_expr_token = self.cur_token.clone();
         let operator = self.cur_token.literal.clone();
         let precedence = self.cur_precedence();
 
         self.next_token();
 
-        Expression::Infix(InfixExpression {
+        Ok(Expression::Infix(InfixExpression {
             token: infix_expr_token,
             left: Box::new(left),
             operator,
-            right: Box::new(self.parse_expression(precedence)),
-        })
+            right: Box::new(self.parse_expression(precedence)?),
+        }))
     }
 
-    fn parse_grouped_expression(&mut self) -> Option<Expression> {
+    fn parse_grouped_expression(&mut self) -> Result<Expression, ParseError> {
         self.next_token();
 
         let exp = self.parse_expression(Precedence::Lowest.enum_index());
 
         if !self.expect_peek(TokenType::RParen) {
-            return None;
+            return Err(format!("Peek token is not RParen"));
         }
 
         exp
     }
 
-    fn parse_if_expression(&mut self) -> Option<Expression> {
+    fn parse_if_expression(&mut self) -> Result<Expression, ParseError> {
         let if_token = self.cur_token.clone();
 
         if !self.expect_peek(TokenType::LParen) {
-            return None;
+            return Err(format!("Peek token is not LParen"));
         }
 
         self.next_token();
 
-        let condition = self.parse_expression(Precedence::Lowest.enum_index());
+        let condition = self.parse_expression(Precedence::Lowest.enum_index())?;
 
         if !self.expect_peek(TokenType::RParen) {
-            return None;
+            return Err(format!("Peek token is not RParen"));
         }
 
         if !self.expect_peek(TokenType::LBrace) {
-            return None;
+            return Err(format!("Peek token is not LBrace"));
         }
 
-        let consequence = self.parse_block_statement();
+        let consequence = self.parse_block_statement()?;
         let mut alternative = None;
 
         if self.peek_token_is(TokenType::Else) {
             self.next_token();
 
             if !self.expect_peek(TokenType::LBrace) {
-                return None;
+                return Err(format!("Peek token is not LBrace"));
             }
 
-            alternative = Some(self.parse_block_statement())
+            alternative = Some(self.parse_block_statement()?)
         }
 
-        Some(Expression::If(IfExpression {
+        Ok(Expression::If(IfExpression {
             token: if_token,
             condition: Box::new(condition),
             consequence,
@@ -448,54 +448,54 @@ impl<'a> Parser<'a> {
         }))
     }
 
-    fn parse_block_statement(&mut self) -> BlockStatement {
+    fn parse_block_statement(&mut self) -> Result<BlockStatement, ParseError> {
         let block_token = self.cur_token.clone();
         let mut statements = Vec::new();
 
         self.next_token();
 
         while !self.cur_token_is(TokenType::RBrace) && !self.cur_token_is(TokenType::Eof) {
-            if let Some(stmt) = self.parse_statement() {
+            if let stmt = self.parse_statement()? {
                 statements.push(stmt);
             }
 
             self.next_token();
         }
 
-        BlockStatement {
+        Ok(BlockStatement {
             token: block_token,
             statements,
-        }
+        })
     }
 
-    fn parse_function_literal(&mut self) -> Option<Expression> {
+    fn parse_function_literal(&mut self) -> Result<Expression, ParseError> {
         let fn_lit_token = self.cur_token.clone();
 
         if !self.expect_peek(TokenType::LParen) {
-            return None;
+            return Err(format!("Peek token is not LParen"));
         }
 
         let parameters = self.parse_function_parameters()?;
 
         if !self.expect_peek(TokenType::LBrace) {
-            return None;
+            return Err(format!("Peek token is not LBrace"));
         }
 
-        let body = self.parse_block_statement();
+        let body = self.parse_block_statement()?;
 
-        Some(Expression::FnLiteral(FnLiteral {
+        Ok(Expression::FnLiteral(FnLiteral {
             token: fn_lit_token,
             parameters,
             body,
         }))
     }
 
-    fn parse_function_parameters(&mut self) -> Option<Vec<Identifier>> {
+    fn parse_function_parameters(&mut self) -> Result<Vec<Identifier>, ParseError> {
         let mut identifiers = Vec::new();
 
         if self.peek_token_is(TokenType::RParen) {
             self.next_token();
-            return Some(identifiers);
+            return Ok(identifiers);
         }
 
         self.next_token();
@@ -516,15 +516,10 @@ impl<'a> Parser<'a> {
         }
 
         if !self.expect_peek(TokenType::RParen) {
-            return None;
+            return Err("Peek token is not RParen".to_string());
         }
 
-        Some(identifiers)
-    }
-
-    fn no_prefix_parse_fn_error(&mut self, tt: TokenType) {
-        let msg = format!("no prefix parse function for {tt:?} found");
-        self.errors.push(msg);
+        Ok(identifiers)
     }
 }
 
@@ -648,23 +643,19 @@ mod tests {
 
         match stmt {
             Statement::Expression(expr_stmt) => match &expr_stmt.expression {
-                Some(expr) => match expr {
-                    Expression::Identifier(ident) => {
-                        assert_eq!(
-                            ident.value, "foobar",
-                            "ident.value not 'foobar'. Got {}",
-                            ident.value
-                        );
-                        assert_eq!(
-                            ident.token.literal,
-                            "foobar",
-                            "ident.token_literal not 'foobar'. Got {}",
-                            ident.token.literal
-                        );
-                    }
-                    other => panic!("exp not an Identifier. Got {}", other),
-                },
-                None => panic!("expr_stmt.expression is empty"),
+                Expression::Identifier(ident) => {
+                    assert_eq!(
+                        ident.value, "foobar",
+                        "ident.value not 'foobar'. Got {}",
+                        ident.value
+                    );
+                    assert_eq!(
+                        ident.token.literal, "foobar",
+                        "ident.token_literal not 'foobar'. Got {}",
+                        ident.token.literal
+                    );
+                }
+                other => panic!("exp not an Identifier. Got {}", other),
             },
             other => panic!(
                 "program.statements[0] is not an ExpressionStatement. Got {}",
@@ -694,23 +685,19 @@ mod tests {
 
         match stmt {
             Statement::Expression(expr_stmt) => match &expr_stmt.expression {
-                Some(expr) => match expr {
-                    Expression::IntegerLiteral(int_expr) => {
-                        assert_eq!(
-                            int_expr.value, 5,
-                            "int_expr.value not {}. Got {}",
-                            5, int_expr.value
-                        );
-                        assert_eq!(
-                            int_expr.token.literal,
-                            "5",
-                            "ident.token_literal not '5'. Got {}",
-                            int_expr.token.literal
-                        );
-                    }
-                    other => panic!("exp not an IntegerLiteral. Got {}", other),
-                },
-                None => panic!("expr_stmt.expression is empty"),
+                Expression::IntegerLiteral(int_expr) => {
+                    assert_eq!(
+                        int_expr.value, 5,
+                        "int_expr.value not {}. Got {}",
+                        5, int_expr.value
+                    );
+                    assert_eq!(
+                        int_expr.token.literal, "5",
+                        "ident.token_literal not '5'. Got {}",
+                        int_expr.token.literal
+                    );
+                }
+                other => panic!("exp not an IntegerLiteral. Got {}", other),
             },
             other => panic!(
                 "program.statements[0] is not an ExpressionStatement. Got {}",
@@ -755,17 +742,14 @@ mod tests {
 
             match stmt {
                 Statement::Expression(expr_stmt) => match &expr_stmt.expression {
-                    Some(expr_enum) => match expr_enum {
-                        Expression::Boolean(bool_expr) => {
-                            assert_eq!(
-                                bool_expr.value, test.expected_bool,
-                                "bool_expr.value is not {}. Got {}",
-                                test.expected_bool, bool_expr.value
-                            );
-                        }
-                        _ => panic!("expr_enum is not a boolean expression"),
-                    },
-                    None => panic!("expr_stmt.expression is None"),
+                    Expression::Boolean(bool_expr) => {
+                        assert_eq!(
+                            bool_expr.value, test.expected_bool,
+                            "bool_expr.value is not {}. Got {}",
+                            test.expected_bool, bool_expr.value
+                        );
+                    }
+                    _ => panic!("expr_enum is not a boolean expression"),
                 },
                 _ => panic!("program.statements[0] is not an ExpressionStatement"),
             };
@@ -821,22 +805,19 @@ mod tests {
 
             match stmt {
                 Statement::Expression(expr_stmt) => match &expr_stmt.expression {
-                    Some(expr) => match expr {
-                        Expression::Prefix(prefix_expr) => {
-                            assert_eq!(
-                                prefix_expr.operator, test.operator,
-                                "prefix_expr.operator not '{}'. Got {}",
-                                test.operator, prefix_expr.operator
-                            );
+                    Expression::Prefix(prefix_expr) => {
+                        assert_eq!(
+                            prefix_expr.operator, test.operator,
+                            "prefix_expr.operator not '{}'. Got {}",
+                            test.operator, prefix_expr.operator
+                        );
 
-                            assert!(
-                                test_literal_expr(&prefix_expr.right, test.value),
-                                "Not a valid literal_expr"
-                            );
-                        }
-                        other => panic!("exp not an PrefixExpression. Got {}", other),
-                    },
-                    None => panic!("expr_stmt.expression is empty"),
+                        assert!(
+                            test_literal_expr(&prefix_expr.right, test.value),
+                            "Not a valid literal_expr"
+                        );
+                    }
+                    other => panic!("exp not an PrefixExpression. Got {}", other),
                 },
                 other => panic!(
                     "program.statements[0] is not an ExpressionStatement. Got {}",
@@ -942,16 +923,13 @@ mod tests {
 
             match stmt {
                 Statement::Expression(expr_stmt) => match &expr_stmt.expression {
-                    Some(expr_enum) => match expr_enum {
-                        Expression::Infix(infix_expr) => assert!(test_infix_expr(
-                            infix_expr,
-                            test.left_value,
-                            test.operator,
-                            test.right_value
-                        )),
-                        unknown => panic!("expr_stmt is not an Infix expression. Got {}", unknown),
-                    },
-                    None => panic!("expr_stmt.expression is None"),
+                    Expression::Infix(infix_expr) => assert!(test_infix_expr(
+                        infix_expr,
+                        test.left_value,
+                        test.operator,
+                        test.right_value
+                    )),
+                    unknown => panic!("expr_stmt is not an Infix expression. Got {}", unknown),
                 },
                 unknown => panic!(
                     "program.statements[0] is not an expression statement. Got {}",
@@ -1098,55 +1076,47 @@ mod tests {
         let stmt = &program.statements[0];
 
         match stmt {
-            Statement::Expression(expr_stmt) => {
-                match &expr_stmt.expression {
-                    Some(expr_enum) => match expr_enum {
-                        Expression::If(if_expr) => {
-                            match &*if_expr.condition {
-                                Some(expr_enum) => match expr_enum {
-                                    Expression::Infix(infix_expr) => {
-                                        assert!(test_infix_expr(infix_expr, &"x", "<", &"y"))
-                                    }
-                                    unknown => panic!(
-                                        "if_expr.condition is not an Infix expression. Got {}",
-                                        unknown
-                                    ),
-                                },
-                                None => panic!("if_expr.condition is None"),
-                            }
-
-                            assert_eq!(if_expr.consequence.statements.len(), 1);
-
-                            let consequence = &if_expr.consequence.statements[0];
-
-                            match &consequence {
-                                Statement::Expression(consequence) => {
-                                    match &consequence.expression {
-                                    Some(consequence) => match consequence {
-                                        Expression::Identifier(ident) => assert!(test_identifier(ident, "x")),
-                                        unknown => panic!("consequence.expression is not an Identifier. Got {}", unknown)
-                                    }
-                                    None => panic!("consequence.expression is None")
-                                }
-                                }
-                                unknown => panic!(
-                                    "consequence is not an expression statement. Got {}",
-                                    unknown
-                                ),
-                            }
-
-                            if let Some(alternative) = &if_expr.alternative {
-                                panic!(
-                                    "if_expr.alternative.statements was not nil. Got {}",
-                                    alternative
-                                );
-                            }
+            Statement::Expression(expr_stmt) => match &expr_stmt.expression {
+                Expression::If(if_expr) => {
+                    match &*if_expr.condition {
+                        Expression::Infix(infix_expr) => {
+                            assert!(test_infix_expr(infix_expr, &"x", "<", &"y"))
                         }
-                        unknown => panic!("expr_enum is not an IfExpression. Got {}", unknown),
-                    },
-                    None => panic!("expr_stmt.expression is None"),
+                        unknown => panic!(
+                            "if_expr.condition is not an Infix expression. Got {}",
+                            unknown
+                        ),
+                    }
+
+                    assert_eq!(if_expr.consequence.statements.len(), 1);
+
+                    let consequence = &if_expr.consequence.statements[0];
+
+                    match &consequence {
+                        Statement::Expression(consequence) => match &consequence.expression {
+                            Expression::Identifier(ident) => {
+                                assert!(test_identifier(ident, "x"))
+                            }
+                            unknown => panic!(
+                                "consequence.expression is not an Identifier. Got {}",
+                                unknown
+                            ),
+                        },
+                        unknown => panic!(
+                            "consequence is not an expression statement. Got {}",
+                            unknown
+                        ),
+                    }
+
+                    if let Some(alternative) = &if_expr.alternative {
+                        panic!(
+                            "if_expr.alternative.statements was not nil. Got {}",
+                            alternative
+                        );
+                    }
                 }
-            }
+                unknown => panic!("expr_enum is not an IfExpression. Got {}", unknown),
+            },
             unknown => panic!(
                 "program.statements[0] is not an expression statement. Got {}",
                 unknown
@@ -1175,66 +1145,60 @@ mod tests {
         match stmt {
             Statement::Expression(expr_stmt) => {
                 match &expr_stmt.expression {
-                    Some(expr_enum) => match expr_enum {
-                        Expression::If(if_expr) => {
-                            match &*if_expr.condition {
-                                Some(expr_enum) => match expr_enum {
-                                    Expression::Infix(infix_expr) => {
-                                        assert!(test_infix_expr(infix_expr, &"x", "<", &"y"))
-                                    }
-                                    unknown => panic!(
-                                        "if_expr.condition is not an Infix expression. Got {}",
-                                        unknown
-                                    ),
-                                },
-                                None => panic!("if_expr.condition is None"),
+                    Expression::If(if_expr) => {
+                        match &*if_expr.condition {
+                            Expression::Infix(infix_expr) => {
+                                assert!(test_infix_expr(infix_expr, &"x", "<", &"y"))
                             }
+                            unknown => panic!(
+                                "if_expr.condition is not an Infix expression. Got {}",
+                                unknown
+                            ),
+                        }
 
-                            assert_eq!(if_expr.consequence.statements.len(), 1);
+                        assert_eq!(if_expr.consequence.statements.len(), 1);
 
-                            let consequence = &if_expr.consequence.statements[0];
+                        let consequence = &if_expr.consequence.statements[0];
 
-                            match &consequence {
-                                Statement::Expression(consequence) => {
-                                    match &consequence.expression {
-                                    Some(consequence) => match consequence {
-                                        Expression::Identifier(ident) => assert!(test_identifier(ident, "x")),
-                                        unknown => panic!("consequence.expression is not an Identifier. Got {}", unknown)
-                                    }
-                                    None => panic!("consequence.expression is None")
-                                }
+                        match &consequence {
+                            Statement::Expression(consequence) => match &consequence.expression {
+                                Expression::Identifier(ident) => {
+                                    assert!(test_identifier(ident, "x"))
                                 }
                                 unknown => panic!(
-                                    "consequence is not an expression statement. Got {}",
+                                    "consequence.expression is not an Identifier. Got {}",
                                     unknown
                                 ),
-                            }
+                            },
+                            unknown => panic!(
+                                "consequence is not an expression statement. Got {}",
+                                unknown
+                            ),
+                        }
 
-                            match &if_expr.alternative {
-                                Some(block_stmt) => {
-                                    assert_eq!(block_stmt.statements.len(), 1);
+                        match &if_expr.alternative {
+                            Some(block_stmt) => {
+                                assert_eq!(block_stmt.statements.len(), 1);
 
-                                    let alternative = &block_stmt.statements[0];
+                                let alternative = &block_stmt.statements[0];
 
-                                    match &alternative {
-                            Statement::Expression(alternative) => {
-                                match &alternative.expression {
-                                    Some(alternative) => match alternative {
+                                match &alternative {
+                                    Statement::Expression(alternative) => {
+                                        match &alternative.expression {
                                         Expression::Identifier(ident) => assert!(test_identifier(ident, "y")),
                                         unknown => panic!("alternative.expression is not an Identifier. Got {}", unknown)
+                                }
                                     }
-                                    None => panic!("alternative.expression is None")
+                                    unknown => panic!(
+                                        "alternative is not an expression statement. Got {}",
+                                        unknown
+                                    ),
                                 }
-                            },
-                                unknown => panic!("alternative is not an expression statement. Got {}", unknown),
-                        }
-                                }
-                                None => panic!("if_expr.alternative was None"),
                             }
+                            None => panic!("if_expr.alternative was None"),
                         }
-                        unknown => panic!("expr_enum is not an IfExpression. Got {}", unknown),
-                    },
-                    None => panic!("expr_stmt.expression is None"),
+                    }
+                    unknown => panic!("expr_enum is not an IfExpression. Got {}", unknown),
                 }
             }
             unknown => panic!(
@@ -1264,31 +1228,30 @@ mod tests {
 
         match stmt {
             Statement::Expression(expr_stmt) => match &expr_stmt.expression {
-                Some(expr_enum) => match expr_enum {
-                    Expression::FnLiteral(fn_lit) => {
-                        assert_eq!(fn_lit.parameters.len(), 2);
-                        assert!(test_identifier(&fn_lit.parameters[0], "x"));
-                        assert!(test_identifier(&fn_lit.parameters[1], "y"));
+                Expression::FnLiteral(fn_lit) => {
+                    assert_eq!(fn_lit.parameters.len(), 2);
+                    assert!(test_identifier(&fn_lit.parameters[0], "x"));
+                    assert!(test_identifier(&fn_lit.parameters[1], "y"));
 
-                        assert_eq!(fn_lit.body.statements.len(), 1);
+                    assert_eq!(fn_lit.body.statements.len(), 1);
 
-                        match &fn_lit.body.statements[0] {
-                            Statement::Expression(expr_stmt) => match &expr_stmt.expression {
-                                Some(expr_enum) => match expr_enum {
-                                    Expression::Infix(infix_expr) => test_infix_expr(infix_expr, &"x", "+", &"y"),
-                                    unknown => panic!("fn_lit.body.statements[0] is not an Infix expression. Got {}", unknown)
-                                }
-                                None => panic!("fn_lit.body.statements[0] is None")
+                    match &fn_lit.body.statements[0] {
+                        Statement::Expression(expr_stmt) => match &expr_stmt.expression {
+                            Expression::Infix(infix_expr) => {
+                                test_infix_expr(infix_expr, &"x", "+", &"y")
                             }
                             unknown => panic!(
-                                "function body stmt is not an expression statement. Got {}",
+                                "fn_lit.body.statements[0] is not an Infix expression. Got {}",
                                 unknown
                             ),
-                        };
-                    }
-                    unknown => panic!("expr_enum is not an FnLiteral. Got {}", unknown),
-                },
-                None => panic!("expr_stmt.expression is None"),
+                        },
+                        unknown => panic!(
+                            "function body stmt is not an expression statement. Got {}",
+                            unknown
+                        ),
+                    };
+                }
+                unknown => panic!("expr_enum is not an FnLiteral. Got {}", unknown),
             },
             unknown => panic!(
                 "program.statements[0] is not an expression statement. Got {}",
@@ -1330,17 +1293,14 @@ mod tests {
 
             match stmt {
                 Statement::Expression(expr_stmt) => match &expr_stmt.expression {
-                    Some(expr_enum) => match expr_enum {
-                        Expression::FnLiteral(fn_lit) => {
-                            assert_eq!(fn_lit.parameters.len(), test.expected_params.len());
+                    Expression::FnLiteral(fn_lit) => {
+                        assert_eq!(fn_lit.parameters.len(), test.expected_params.len());
 
-                            for (i, ident) in test.expected_params.iter().enumerate() {
-                                assert!(test_identifier(&fn_lit.parameters[i], ident));
-                            }
+                        for (i, ident) in test.expected_params.iter().enumerate() {
+                            assert!(test_identifier(&fn_lit.parameters[i], ident));
                         }
-                        unknown => panic!("expr_enum is not an FnLiteral. Got {}", unknown),
-                    },
-                    None => panic!("expr_stmt.expression is None"),
+                    }
+                    unknown => panic!("expr_enum is not an FnLiteral. Got {}", unknown),
                 },
                 unknown => panic!(
                     "program.statements[0] is not an expression statement. Got {}",
@@ -1370,40 +1330,42 @@ mod tests {
 
         match stmt {
             Statement::Expression(expr_stmt) => match &expr_stmt.expression {
-                Some(expr_enum) => match expr_enum {
-                    Expression::Call(call_expr) => match &*call_expr.function {
-                        Some(call_fn) => match call_fn {
-                            Expression::Identifier(identifier) => {
-                                assert!(test_identifier(identifier, "add"));
-                                assert_eq!(call_expr.arguments.as_ref().unwrap().len(), 3);
+                Expression::Call(call_expr) => match &*call_expr.function {
+                    Expression::Identifier(identifier) => {
+                        assert!(test_identifier(identifier, "add"));
+                        assert_eq!(call_expr.arguments.len(), 3);
 
-                                #[rustfmt::skip]
-                            match &call_expr.arguments.as_ref().unwrap()[0] {
-                                Expression::IntegerLiteral(il) => assert!(test_integer_literal(il, 1)),
-                                unknown => panic!("call_expr.arguments[0] is not an IntegerLiteral. Got {}", unknown)
-                            };
+                        match &call_expr.arguments[0] {
+                            Expression::IntegerLiteral(il) => assert!(test_integer_literal(il, 1)),
+                            unknown => panic!(
+                                "call_expr.arguments[0] is not an IntegerLiteral. Got {}",
+                                unknown
+                            ),
+                        };
 
-                                #[rustfmt::skip]
-                            match &call_expr.arguments.as_ref().unwrap()[1] {
-                                Expression::Infix(infix_expr) => assert!(test_infix_expr(infix_expr, &2, "*", &3)),
-                                unknown => panic!("call_expr.arguments[1] is not an InfixExpression. Got {}", unknown)
-                            };
-
-                                #[rustfmt::skip]
-                            match &call_expr.arguments.as_ref().unwrap()[2] {
-                                Expression::Infix(infix_expr) => assert!(test_infix_expr(infix_expr, &4, "+", &5)),
-                                unknown => panic!("call_expr.arguments[2] is not an InfixExpression. Got {}", unknown)
-                            };
+                        match &call_expr.arguments[1] {
+                            Expression::Infix(infix_expr) => {
+                                assert!(test_infix_expr(infix_expr, &2, "*", &3))
                             }
-                            unknown => {
-                                panic!("call_expr.function is not an Identifier. Got {}", unknown)
+                            unknown => panic!(
+                                "call_expr.arguments[1] is not an InfixExpression. Got {}",
+                                unknown
+                            ),
+                        };
+
+                        match &call_expr.arguments[2] {
+                            Expression::Infix(infix_expr) => {
+                                assert!(test_infix_expr(infix_expr, &4, "+", &5))
                             }
-                        },
-                        None => panic!("call_expr.function is None"),
-                    },
-                    unknown => panic!("expr_enum is not an CallExpression. Got {}", unknown),
+                            unknown => panic!(
+                                "call_expr.arguments[2] is not an InfixExpression. Got {}",
+                                unknown
+                            ),
+                        };
+                    }
+                    unknown => panic!("call_expr.function is not an identifier. Got {}", unknown),
                 },
-                None => panic!("expr_stmt.expression is None"),
+                unknown => panic!("expr_enum is not an CallExpression. Got {}", unknown),
             },
             unknown => panic!(
                 "program.statements[0] is not an expression statement. Got {}",
@@ -1449,32 +1411,23 @@ mod tests {
 
             match stmt {
                 Statement::Expression(expr_stmt) => match &expr_stmt.expression {
-                    Some(expr_enum) => match expr_enum {
-                        Expression::Call(call_expr) => {
-                            #[rustfmt::skip]
-                            match &*call_expr.function {
-                                Some(call_fn) => match call_fn {
-                                    Expression::Identifier(ident) => assert!(test_identifier(ident, test.expected_ident)),
-                                    unknown => panic!("call_expr.function is not an Identifier. Got {}", unknown)
-                                },
-                                None => panic!("call_expr.function is None")
-                            };
-
-                            assert_eq!(
-                                call_expr.arguments.as_ref().unwrap().len(),
-                                test.expected_params.len()
-                            );
-
-                            for (i, arg) in test.expected_params.iter().enumerate() {
-                                assert_eq!(
-                                    &call_expr.arguments.as_ref().unwrap()[i].to_string(),
-                                    arg
-                                );
+                    Expression::Call(call_expr) => {
+                        match &*call_expr.function {
+                            Expression::Identifier(ident) => {
+                                assert!(test_identifier(ident, test.expected_ident))
                             }
+                            unknown => {
+                                panic!("call_expr.function is not an Identifier. Got {}", unknown)
+                            }
+                        };
+
+                        assert_eq!(call_expr.arguments.len(), test.expected_params.len());
+
+                        for (i, arg) in test.expected_params.iter().enumerate() {
+                            assert_eq!(&call_expr.arguments[i].to_string(), arg);
                         }
-                        unknown => panic!("expr_enum is not an CallExpression. Got {}", unknown),
-                    },
-                    None => panic!("expr_stmt.expression is None"),
+                    }
+                    unknown => panic!("expr_enum is not an CallExpression. Got {}", unknown),
                 },
                 unknown => panic!(
                     "program.statements[0] is not an expression statement. Got {}",
@@ -1504,8 +1457,7 @@ mod tests {
         if let_stmt.name.token.literal != name {
             eprintln!(
                 "let_stmt.token.literal not {}. Got {}",
-                name,
-                let_stmt.name.token.literal
+                name, let_stmt.name.token.literal
             );
             return false;
         }
@@ -1520,11 +1472,7 @@ mod tests {
         }
 
         if il.token.literal != value.to_string() {
-            eprintln!(
-                "il.token.literal not {}. Got {}",
-                value,
-                il.token.literal
-            );
+            eprintln!("il.token.literal not {}. Got {}", value, il.token.literal);
             return false;
         }
 
@@ -1538,11 +1486,7 @@ mod tests {
         }
 
         if bo.token.literal != value.to_string() {
-            eprintln!(
-                "bo.token.literal not {}. Got {}",
-                value,
-                bo.token.literal
-            );
+            eprintln!("bo.token.literal not {}. Got {}", value, bo.token.literal);
             return false;
         }
 
@@ -1583,8 +1527,7 @@ mod tests {
         if ident.token.literal != value {
             eprintln!(
                 "ident.token_literal() not {}. Got {}",
-                value,
-                ident.token.literal
+                value, ident.token.literal
             );
             return false;
         }
@@ -1592,33 +1535,33 @@ mod tests {
         true
     }
 
-    fn test_literal_expr(expr: &Option<Expression>, expected: &dyn Any) -> bool {
+    fn test_literal_expr(expr: &Expression, expected: &dyn Any) -> bool {
         if let Some(int_val) = expected.downcast_ref::<i32>() {
-            if let Some(Expression::IntegerLiteral(il)) = expr {
+            if let Expression::IntegerLiteral(il) = expr {
                 return test_integer_literal(il, *int_val as i64);
             }
         }
 
         if let Some(int_val) = expected.downcast_ref::<i64>() {
-            if let Some(Expression::IntegerLiteral(il)) = expr {
+            if let Expression::IntegerLiteral(il) = expr {
                 return test_integer_literal(il, *int_val);
             }
         }
 
         if let Some(str_val) = expected.downcast_ref::<&str>() {
-            if let Some(Expression::Identifier(ident)) = expr {
+            if let Expression::Identifier(ident) = expr {
                 return test_identifier(ident, str_val);
             }
         }
 
         if let Some(str_val) = expected.downcast_ref::<String>() {
-            if let Some(Expression::Identifier(ident)) = expr {
+            if let Expression::Identifier(ident) = expr {
                 return test_identifier(ident, str_val);
             }
         }
 
         if let Some(bool_val) = expected.downcast_ref::<bool>() {
-            if let Some(Expression::Boolean(bool_expr)) = expr {
+            if let Expression::Boolean(bool_expr) = expr {
                 return test_boolean_literal(bool_expr, *bool_val);
             }
         }

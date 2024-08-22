@@ -41,8 +41,8 @@ pub fn start() {
         let evaluated = eval(Node::Program(program));
 
         match evaluated {
-            Some(obj) => println!("{}", obj),
-            None => println!("Oh no, something went wrong evaluating")
+            Ok(obj) => println!("{}", obj),
+            Err(_) => println!("Oh no, something went wrong evaluating"),
         }
         print!("{}", PROMPT);
         let _ = stdout().flush();

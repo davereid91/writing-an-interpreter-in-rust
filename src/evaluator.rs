@@ -1,44 +1,44 @@
-use crate::{ast::{Expression, Node, Statement}, object::Object};
+use crate::{
+    ast::{Expression, Node, Statement},
+    object::Object,
+};
 
-pub fn eval(node: Node) -> Option<Object> {
+type EvalError = String;
+
+pub fn eval(node: Node) -> Result<Object, EvalError> {
     match node {
         Node::Program(program) => eval_statements(&program.statements),
         Node::Statement(statement) => eval_statement(&statement),
-        Node::Expression(expression) => eval_expression(&expression)
+        Node::Expression(expression) => eval_expression(&expression),
     }
 }
 
-fn eval_expression(expression: &Expression) -> Option<Object> {
+fn eval_expression(expression: &Expression) -> Result<Object, EvalError> {
     match expression {
-        Expression::IntegerLiteral(int) => Some(Object::Integer(int.value)),
-        Expression::Boolean(bool) => Some(Object::Boolean(bool.value)),
+        Expression::IntegerLiteral(int) => Ok(Object::Integer(int.value)),
+        Expression::Boolean(bool) => Ok(Object::Boolean(bool.value)),
         Expression::Prefix(prefix) => {
             todo!()
         }
-        _ => todo!()
+        _ => todo!(),
     }
 }
 
-fn eval_statement(statement: &Statement) -> Option<Object> {
+fn eval_statement(statement: &Statement) -> Result<Object, EvalError> {
     match statement {
-        Statement::Expression(expr_stmt) => {
-            match &expr_stmt.expression {
-                Some(expression) => eval_expression(expression),
-                None => None
-            }
-        }
-        _ => todo!()
+        Statement::Expression(expr_stmt) => eval_expression(&expr_stmt.expression),
+        _ => todo!(),
     }
 }
 
-fn eval_statements(statements: &[Statement]) -> Option<Object> {
-    let mut result = None;
+fn eval_statements(statements: &[Statement]) -> Result<Object, EvalError> {
+    let mut result = Object::Null;
 
     for statement in statements {
-        result = eval_statement(statement)    
+        result = eval_statement(statement)?
     }
 
-    result
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -66,7 +66,7 @@ mod tests {
         ];
 
         for test in tests {
-            let evaluated = test_eval(test.input).unwrap();
+            let evaluated = test_eval(test.input);
             assert!(test_integer_object(&evaluated, test.expected));
         }
     }
@@ -90,7 +90,7 @@ mod tests {
         ];
 
         for test in tests {
-            let evaluated = test_eval(test.input).unwrap();
+            let evaluated = test_eval(test.input);
             assert!(test_boolean_object(&evaluated, test.expected));
         }
     }
@@ -130,18 +130,18 @@ mod tests {
         ];
 
         for test in tests {
-            let evaluated = test_eval(test.input).unwrap();
+            let evaluated = test_eval(test.input);
             assert!(test_boolean_object(&evaluated, test.expected));
         }
     }
 
-    fn test_eval(input: &str) -> Option<Object> {
+    fn test_eval(input: &str) -> Object {
         let mut l = Lexer::new(input.to_string());
         let mut p = Parser::new(&mut l);
 
         let program = p.parse_program();
 
-        eval(Node::Program(program))
+        eval(Node::Program(program)).expect("Eval failed")
     }
 
     fn test_integer_object(obj: &Object, expected: i64) -> bool {
