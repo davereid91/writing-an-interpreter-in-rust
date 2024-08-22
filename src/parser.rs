@@ -455,10 +455,7 @@ impl<'a> Parser<'a> {
         self.next_token();
 
         while !self.cur_token_is(TokenType::RBrace) && !self.cur_token_is(TokenType::Eof) {
-            if let stmt = self.parse_statement()? {
-                statements.push(stmt);
-            }
-
+            statements.push(self.parse_statement()?);
             self.next_token();
         }
 
