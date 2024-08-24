@@ -3,6 +3,7 @@ use std::fmt::Display;
 pub enum Object {
     Integer(i64),
     Boolean(bool),
+    Return(Box<Object>),
     Null,
 }
 
@@ -11,6 +12,7 @@ impl Display for Object {
         match self {
             Object::Integer(int) => write!(f, "{int}"),
             Object::Boolean(boolean) => write!(f, "{boolean}"),
+            Object::Return(rtn) => write!(f, "{rtn}"),
             Object::Null => write!(f, "null"),
         }
     }

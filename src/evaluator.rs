@@ -46,6 +46,10 @@ fn eval_statement(statement: &Statement) -> Result<Object, EvalError> {
     match statement {
         Statement::Expression(expr_stmt) => eval_expression(&expr_stmt.expression),
         Statement::Block(block_stmt) => eval_statements(&block_stmt.statements),
+        Statement::Return(return_stmt) => {
+            let val = eval_expression(&return_stmt.return_value)?;
+            Ok(Object::Return(Box::new(val)))
+        }
         _ => todo!(),
     }
 }
@@ -54,14 +58,28 @@ fn eval_statements(statements: &[Statement]) -> Result<Object, EvalError> {
     let mut result = Object::Null;
 
     for statement in statements {
-        result = eval_statement(statement)?
+        result = eval_statement(statement)?;
+
+        if let Object::Return(return_value) = result {
+            return Ok(*return_value);
+        }
     }
 
     Ok(result)
 }
 
 fn eval_block_statement(statement: &BlockStatement) -> Result<Object, EvalError> {
-    eval_statements(&statement.statements)
+    let mut result = Object::Null;
+
+    for statement in &statement.statements {
+        result = eval_statement(statement)?;
+
+        if let Object::Return(_) = result {
+            return Ok(result);
+        }
+    }
+
+    Ok(result)
 }
 
 fn eval_prefix_expression(operator: &str, right: &Object) -> Object {
@@ -389,6 +407,50 @@ mod tests {
                 Some(int) => assert!(test_integer_object(&evaluated, int)),
                 None => assert!(test_null_object(&evaluated)),
             }
+        }
+    }
+
+    #[test]
+    fn test_return_statements() {
+        struct Test<'a> {
+            input: &'a str,
+            expected: i64,
+        }
+
+        let tests = [
+            Test {
+                input: "return 10;",
+                expected: 10,
+            },
+            Test {
+                input: "return 10; 9;",
+                expected: 10,
+            },
+            Test {
+                input: "return 2 * 5; 9;",
+                expected: 10,
+            },
+            Test {
+                input: "9; return 2 * 5; 9;",
+                expected: 10,
+            },
+            Test {
+                input: "
+                    if (10 > 1) {
+                        if (10 > 1) {
+                            return 10;
+                        }
+                    }
+
+                    return 1;
+                ",
+                expected: 10,
+            },
+        ];
+
+        for test in tests {
+            let evaluated = test_eval(test.input);
+            assert!(test_integer_object(&evaluated, test.expected));
         }
     }
 
