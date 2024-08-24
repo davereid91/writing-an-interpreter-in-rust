@@ -19,12 +19,12 @@ fn eval_expression(expression: &Expression) -> Result<Object, EvalError> {
         Expression::Boolean(bool) => Ok(Object::Boolean(bool.value)),
         Expression::Prefix(prefix) => {
             let right = eval_expression(&prefix.right)?;
-            Ok(eval_prefix_expression(&prefix.operator, &right))
+            eval_prefix_expression(&prefix.operator, &right)
         }
         Expression::Infix(infix) => {
             let left = eval_expression(&infix.left)?;
             let right = eval_expression(&infix.right)?;
-            Ok(eval_infix_expression(&infix.operator, &left, &right))
+            eval_infix_expression(&infix.operator, &left, &right)
         }
         Expression::If(if_expr) => {
             let condition = eval_expression(&if_expr.condition)?;
@@ -82,15 +82,19 @@ fn eval_block_statement(statement: &BlockStatement) -> Result<Object, EvalError>
     Ok(result)
 }
 
-fn eval_prefix_expression(operator: &str, right: &Object) -> Object {
+fn eval_prefix_expression(operator: &str, right: &Object) -> Result<Object, EvalError> {
     match operator {
-        "!" => eval_bang_operator_expression(right),
+        "!" => Ok(eval_bang_operator_expression(right)),
         "-" => eval_minus_prefix_operator_expression(right),
-        _ => Object::Null,
+        _ => Err(format!("unknown operator: {operator}{right}")),
     }
 }
 
-fn eval_infix_expression(operator: &str, left: &Object, right: &Object) -> Object {
+fn eval_infix_expression(
+    operator: &str,
+    left: &Object,
+    right: &Object,
+) -> Result<Object, EvalError> {
     if let Object::Integer(int_left) = left {
         if let Object::Integer(int_right) = right {
             return eval_integer_infix_expression(operator, *int_left, *int_right);
@@ -100,14 +104,14 @@ fn eval_infix_expression(operator: &str, left: &Object, right: &Object) -> Objec
     if let Object::Boolean(bool_left) = left {
         if let Object::Boolean(bool_right) = right {
             return match operator {
-                "==" => Object::Boolean(bool_left == bool_right),
-                "!=" => Object::Boolean(bool_left != bool_right),
-                _ => Object::Null,
+                "==" => Ok(Object::Boolean(bool_left == bool_right)),
+                "!=" => Ok(Object::Boolean(bool_left != bool_right)),
+                unknown => Err(format!("unknown operator: {left} {unknown} {right}")),
             };
         }
     }
 
-    Object::Null
+    Err(format!("type mismatch: {left} {operator} {right}"))
 }
 
 fn eval_bang_operator_expression(right: &Object) -> Object {
@@ -118,25 +122,29 @@ fn eval_bang_operator_expression(right: &Object) -> Object {
     }
 }
 
-fn eval_minus_prefix_operator_expression(right: &Object) -> Object {
+fn eval_minus_prefix_operator_expression(right: &Object) -> Result<Object, EvalError> {
     if let Object::Integer(int) = right {
-        Object::Integer(-int)
+        Ok(Object::Integer(-int))
     } else {
-        Object::Null
+        Err(format!("unknown operator: -{right}"))
     }
 }
 
-fn eval_integer_infix_expression(operator: &str, int_left: i64, int_right: i64) -> Object {
+fn eval_integer_infix_expression(
+    operator: &str,
+    int_left: i64,
+    int_right: i64,
+) -> Result<Object, EvalError> {
     match operator {
-        "+" => Object::Integer(int_left + int_right),
-        "-" => Object::Integer(int_left - int_right),
-        "*" => Object::Integer(int_left * int_right),
-        "/" => Object::Integer(int_left / int_right),
-        "<" => Object::Boolean(int_left < int_right),
-        ">" => Object::Boolean(int_left > int_right),
-        "==" => Object::Boolean(int_left == int_right),
-        "!=" => Object::Boolean(int_left != int_right),
-        _ => Object::Null,
+        "+" => Ok(Object::Integer(int_left + int_right)),
+        "-" => Ok(Object::Integer(int_left - int_right)),
+        "*" => Ok(Object::Integer(int_left * int_right)),
+        "/" => Ok(Object::Integer(int_left / int_right)),
+        "<" => Ok(Object::Boolean(int_left < int_right)),
+        ">" => Ok(Object::Boolean(int_left > int_right)),
+        "==" => Ok(Object::Boolean(int_left == int_right)),
+        "!=" => Ok(Object::Boolean(int_left != int_right)),
+        unknown => Err(format!("unknown operator: {unknown}")),
     }
 }
 
@@ -225,8 +233,10 @@ mod tests {
         ];
 
         for test in tests {
-            let evaluated = test_eval(test.input);
-            assert!(test_integer_object(&evaluated, test.expected));
+            match test_eval(test.input) {
+                Ok(obj) => assert!(test_integer_object(&obj, test.expected)),
+                Err(err) => panic!("{err}"),
+            }
         }
     }
 
@@ -317,8 +327,10 @@ mod tests {
         ];
 
         for test in tests {
-            let evaluated = test_eval(test.input);
-            assert!(test_boolean_object(&evaluated, test.expected));
+            match test_eval(test.input) {
+                Ok(obj) => assert!(test_boolean_object(&obj, test.expected)),
+                Err(err) => panic!("{err}"),
+            }
         }
     }
 
@@ -357,8 +369,10 @@ mod tests {
         ];
 
         for test in tests {
-            let evaluated = test_eval(test.input);
-            assert!(test_boolean_object(&evaluated, test.expected));
+            match test_eval(test.input) {
+                Ok(obj) => assert!(test_boolean_object(&obj, test.expected)),
+                Err(err) => panic!("{err}"),
+            }
         }
     }
 
@@ -401,7 +415,10 @@ mod tests {
         ];
 
         for test in tests {
-            let evaluated = test_eval(test.input);
+            let evaluated = match test_eval(test.input) {
+                Ok(obj) => obj,
+                Err(err) => panic!("{err}"),
+            };
 
             match test.expected {
                 Some(int) => assert!(test_integer_object(&evaluated, int)),
@@ -449,18 +466,76 @@ mod tests {
         ];
 
         for test in tests {
-            let evaluated = test_eval(test.input);
-            assert!(test_integer_object(&evaluated, test.expected));
+            match test_eval(test.input) {
+                Ok(obj) => assert!(test_integer_object(&obj, test.expected)),
+                Err(err) => panic!("{err}"),
+            }
         }
     }
 
-    fn test_eval(input: &str) -> Object {
+    #[test]
+    fn test_error_handling() {
+        struct Test<'a> {
+            input: &'a str,
+            expected: &'a str,
+        }
+
+        let tests = [
+            Test {
+                input: "5 + true",
+                expected: "type mismatch: INTEGER + BOOLEAN",
+            },
+            Test {
+                input: "5 + true; 5;",
+                expected: "type mismatch: INTEGER + BOOLEAN",
+            },
+            Test {
+                input: "-true",
+                expected: "unknown operator: -BOOLEAN",
+            },
+            Test {
+                input: "true + false;",
+                expected: "unknown operator: BOOLEAN + BOOLEAN",
+            },
+            Test {
+                input: "5; true + false; 5",
+                expected: "unknown operator: BOOLEAN + BOOLEAN",
+            },
+            Test {
+                input: "if (10 > 1) { true + false; }",
+                expected: "unknown operator: BOOLEAN + BOOLEAN",
+            },
+            Test {
+                input: "
+                    if (10 > 1) {
+                        if (10 > 1) {
+                            return true + false;
+                        }
+                    }
+
+                    return 1;
+                ",
+                expected: "unknown operator: BOOLEAN + BOOLEAN",
+            },
+        ];
+
+        for test in tests {
+            let evaluated = test_eval(test.input);
+
+            match evaluated {
+                Ok(obj) => panic!("No error returned. Got {}", obj),
+                Err(err) => assert_eq!(err, test.expected),
+            }
+        }
+    }
+
+    fn test_eval(input: &str) -> Result<Object, EvalError> {
         let mut l = Lexer::new(input.to_string());
         let mut p = Parser::new(&mut l);
 
         let program = p.parse_program();
 
-        eval(Node::Program(program)).expect("Eval failed")
+        eval(Node::Program(program))
     }
 
     fn test_integer_object(obj: &Object, expected: i64) -> bool {

@@ -10,10 +10,10 @@ pub enum Object {
 impl Display for Object {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Object::Integer(int) => write!(f, "{int}"),
-            Object::Boolean(boolean) => write!(f, "{boolean}"),
-            Object::Return(rtn) => write!(f, "{rtn}"),
-            Object::Null => write!(f, "null"),
+            Object::Integer(_) => write!(f, "INTEGER"),
+            Object::Boolean(_) => write!(f, "BOOLEAN"),
+            Object::Return(_) => write!(f, "RETURN"),
+            Object::Null => write!(f, "NULL"),
         }
     }
 }
