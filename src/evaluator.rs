@@ -1,5 +1,5 @@
 use crate::{
-    ast::{Expression, Node, Statement},
+    ast::{BlockStatement, Expression, Node, Statement},
     object::Object,
 };
 
@@ -26,6 +26,18 @@ fn eval_expression(expression: &Expression) -> Result<Object, EvalError> {
             let right = eval_expression(&infix.right)?;
             Ok(eval_infix_expression(&infix.operator, &left, &right))
         }
+        Expression::If(if_expr) => {
+            let condition = eval_expression(&if_expr.condition)?;
+
+            if is_truthy(&condition) {
+                return eval_block_statement(&if_expr.consequence);
+            }
+
+            match &if_expr.alternative {
+                Some(alternative) => eval_block_statement(alternative),
+                None => Ok(Object::Null),
+            }
+        }
         _ => todo!(),
     }
 }
@@ -33,6 +45,7 @@ fn eval_expression(expression: &Expression) -> Result<Object, EvalError> {
 fn eval_statement(statement: &Statement) -> Result<Object, EvalError> {
     match statement {
         Statement::Expression(expr_stmt) => eval_expression(&expr_stmt.expression),
+        Statement::Block(block_stmt) => eval_statements(&block_stmt.statements),
         _ => todo!(),
     }
 }
@@ -45,6 +58,10 @@ fn eval_statements(statements: &[Statement]) -> Result<Object, EvalError> {
     }
 
     Ok(result)
+}
+
+fn eval_block_statement(statement: &BlockStatement) -> Result<Object, EvalError> {
+    eval_statements(&statement.statements)
 }
 
 fn eval_prefix_expression(operator: &str, right: &Object) -> Object {
@@ -102,6 +119,14 @@ fn eval_integer_infix_expression(operator: &str, int_left: i64, int_right: i64) 
         "==" => Object::Boolean(int_left == int_right),
         "!=" => Object::Boolean(int_left != int_right),
         _ => Object::Null,
+    }
+}
+
+fn is_truthy(obj: &Object) -> bool {
+    match obj {
+        Object::Null => false,
+        Object::Boolean(bool) => *bool,
+        _ => true,
     }
 }
 
@@ -319,6 +344,54 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_if_else_expression() {
+        struct Test<'a> {
+            input: &'a str,
+            expected: Option<i64>,
+        }
+
+        let tests = [
+            Test {
+                input: "if (true) { 10 }",
+                expected: Some(10),
+            },
+            Test {
+                input: "if (false) { 10 }",
+                expected: None,
+            },
+            Test {
+                input: "if (1) { 10 }",
+                expected: Some(10),
+            },
+            Test {
+                input: "if (1 < 2 ) { 10 }",
+                expected: Some(10),
+            },
+            Test {
+                input: "if (1 > 2) { 10 }",
+                expected: None,
+            },
+            Test {
+                input: "if (1 > 2) { 10 } else { 20 }",
+                expected: Some(20),
+            },
+            Test {
+                input: "if (1 < 2) { 10 } else { 20 }",
+                expected: Some(10),
+            },
+        ];
+
+        for test in tests {
+            let evaluated = test_eval(test.input);
+
+            match test.expected {
+                Some(int) => assert!(test_integer_object(&evaluated, int)),
+                None => assert!(test_null_object(&evaluated)),
+            }
+        }
+    }
+
     fn test_eval(input: &str) -> Object {
         let mut l = Lexer::new(input.to_string());
         let mut p = Parser::new(&mut l);
@@ -357,6 +430,16 @@ mod tests {
             }
             unknown => {
                 eprintln!("Object is not an Boolean. Got {}", unknown);
+                false
+            }
+        }
+    }
+
+    fn test_null_object(obj: &Object) -> bool {
+        match obj {
+            Object::Null => true,
+            unknown => {
+                eprintln!("Object is not Null. Got {}", unknown);
                 false
             }
         }
