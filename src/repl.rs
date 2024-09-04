@@ -1,6 +1,6 @@
 use std::io::{self, stdout, BufRead, Write};
 
-use crate::{ast::Node, evaluator::eval, lexer::Lexer, parser::Parser};
+use crate::{ast::Node, evaluator::eval, lexer::Lexer, object::Environment, parser::Parser};
 
 static PROMPT: &str = ">> ";
 const MONKEY_FACE: &str = r#"            __,__
@@ -18,6 +18,8 @@ const MONKEY_FACE: &str = r#"            __,__
 
 pub fn start() {
     let stdin = io::stdin();
+    let mut env = Environment::new();
+
     print!("{}", PROMPT);
 
     let _ = stdout().flush();
@@ -38,11 +40,11 @@ pub fn start() {
             continue;
         }
 
-        let evaluated = eval(Node::Program(program));
+        let evaluated = eval(Node::Program(program), &mut env);
 
         match evaluated {
             Ok(obj) => println!("{}", obj),
-            Err(_) => println!("Oh no, something went wrong evaluating"),
+            Err(err) => println!("{err}"),
         }
         print!("{}", PROMPT);
         let _ = stdout().flush();

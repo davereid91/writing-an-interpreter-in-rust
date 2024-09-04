@@ -1,64 +1,70 @@
 use crate::{
-    ast::{BlockStatement, Expression, Node, Statement},
-    object::Object,
+    ast::{BlockStatement, Expression, Identifier, Node, Statement},
+    object::{Environment, Object},
 };
 
 type EvalError = String;
 
-pub fn eval(node: Node) -> Result<Object, EvalError> {
+pub fn eval(node: Node, env: &mut Environment) -> Result<Object, EvalError> {
     match node {
-        Node::Program(program) => eval_statements(&program.statements),
-        Node::Statement(statement) => eval_statement(&statement),
-        Node::Expression(expression) => eval_expression(&expression),
+        Node::Program(program) => eval_statements(&program.statements, env),
+        Node::Statement(statement) => eval_statement(&statement, env),
+        Node::Expression(expression) => eval_expression(&expression, env),
     }
 }
 
-fn eval_expression(expression: &Expression) -> Result<Object, EvalError> {
+fn eval_expression(expression: &Expression, env: &mut Environment) -> Result<Object, EvalError> {
     match expression {
         Expression::IntegerLiteral(int) => Ok(Object::Integer(int.value)),
         Expression::Boolean(bool) => Ok(Object::Boolean(bool.value)),
         Expression::Prefix(prefix) => {
-            let right = eval_expression(&prefix.right)?;
+            let right = eval_expression(&prefix.right, env)?;
             eval_prefix_expression(&prefix.operator, &right)
         }
         Expression::Infix(infix) => {
-            let left = eval_expression(&infix.left)?;
-            let right = eval_expression(&infix.right)?;
+            let left = eval_expression(&infix.left, env)?;
+            let right = eval_expression(&infix.right, env)?;
             eval_infix_expression(&infix.operator, &left, &right)
         }
         Expression::If(if_expr) => {
-            let condition = eval_expression(&if_expr.condition)?;
+            let condition = eval_expression(&if_expr.condition, env)?;
 
             if is_truthy(&condition) {
-                return eval_block_statement(&if_expr.consequence);
+                return eval_block_statement(&if_expr.consequence, env);
             }
 
             match &if_expr.alternative {
-                Some(alternative) => eval_block_statement(alternative),
+                Some(alternative) => eval_block_statement(alternative, env),
                 None => Ok(Object::Null),
             }
         }
+        Expression::Identifier(ident) => eval_identifier(ident, env),
         _ => todo!(),
     }
 }
 
-fn eval_statement(statement: &Statement) -> Result<Object, EvalError> {
+fn eval_statement(statement: &Statement, env: &mut Environment) -> Result<Object, EvalError> {
     match statement {
-        Statement::Expression(expr_stmt) => eval_expression(&expr_stmt.expression),
-        Statement::Block(block_stmt) => eval_statements(&block_stmt.statements),
+        Statement::Expression(expr_stmt) => eval_expression(&expr_stmt.expression, env),
+        Statement::Block(block_stmt) => eval_statements(&block_stmt.statements, env),
         Statement::Return(return_stmt) => {
-            let val = eval_expression(&return_stmt.return_value)?;
+            let val = eval_expression(&return_stmt.return_value, env)?;
             Ok(Object::Return(Box::new(val)))
         }
-        _ => todo!(),
+        Statement::Let(let_stmt) => {
+            let val = eval_expression(&let_stmt.value, env)?;
+            let val = env.set(let_stmt.name.value.clone(), val);
+
+            Ok(val)
+        }
     }
 }
 
-fn eval_statements(statements: &[Statement]) -> Result<Object, EvalError> {
+fn eval_statements(statements: &[Statement], env: &mut Environment) -> Result<Object, EvalError> {
     let mut result = Object::Null;
 
     for statement in statements {
-        result = eval_statement(statement)?;
+        result = eval_statement(statement, env)?;
 
         if let Object::Return(return_value) = result {
             return Ok(*return_value);
@@ -68,11 +74,14 @@ fn eval_statements(statements: &[Statement]) -> Result<Object, EvalError> {
     Ok(result)
 }
 
-fn eval_block_statement(statement: &BlockStatement) -> Result<Object, EvalError> {
+fn eval_block_statement(
+    statement: &BlockStatement,
+    env: &mut Environment,
+) -> Result<Object, EvalError> {
     let mut result = Object::Null;
 
     for statement in &statement.statements {
-        result = eval_statement(statement)?;
+        result = eval_statement(statement, env)?;
 
         if let Object::Return(_) = result {
             return Ok(result);
@@ -86,7 +95,7 @@ fn eval_prefix_expression(operator: &str, right: &Object) -> Result<Object, Eval
     match operator {
         "!" => Ok(eval_bang_operator_expression(right)),
         "-" => eval_minus_prefix_operator_expression(right),
-        _ => Err(format!("unknown operator: {operator}{right}")),
+        _ => Err(format!("unknown operator: {operator}{}", right.get_type())),
     }
 }
 
@@ -106,12 +115,20 @@ fn eval_infix_expression(
             return match operator {
                 "==" => Ok(Object::Boolean(bool_left == bool_right)),
                 "!=" => Ok(Object::Boolean(bool_left != bool_right)),
-                unknown => Err(format!("unknown operator: {left} {unknown} {right}")),
+                unknown => Err(format!(
+                    "unknown operator: {} {unknown} {}",
+                    left.get_type(),
+                    right.get_type()
+                )),
             };
         }
     }
 
-    Err(format!("type mismatch: {left} {operator} {right}"))
+    Err(format!(
+        "type mismatch: {} {operator} {}",
+        left.get_type(),
+        right.get_type()
+    ))
 }
 
 fn eval_bang_operator_expression(right: &Object) -> Object {
@@ -126,7 +143,7 @@ fn eval_minus_prefix_operator_expression(right: &Object) -> Result<Object, EvalE
     if let Object::Integer(int) = right {
         Ok(Object::Integer(-int))
     } else {
-        Err(format!("unknown operator: -{right}"))
+        Err(format!("unknown operator: -{}", right.get_type()))
     }
 }
 
@@ -145,6 +162,15 @@ fn eval_integer_infix_expression(
         "==" => Ok(Object::Boolean(int_left == int_right)),
         "!=" => Ok(Object::Boolean(int_left != int_right)),
         unknown => Err(format!("unknown operator: {unknown}")),
+    }
+}
+
+fn eval_identifier(ident: &Identifier, env: &mut Environment) -> Result<Object, EvalError> {
+    let val = env.get(&ident.value);
+
+    match val {
+        Some(obj) => Ok(obj.clone()),
+        None => Err(format!("identifier not found: {}", ident.value)),
     }
 }
 
@@ -517,6 +543,10 @@ mod tests {
                 ",
                 expected: "unknown operator: BOOLEAN + BOOLEAN",
             },
+            Test {
+                input: "foobar",
+                expected: "identifier not found: foobar",
+            },
         ];
 
         for test in tests {
@@ -529,13 +559,47 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_let_statement() {
+        struct Test<'a> {
+            input: &'a str,
+            expected: i64,
+        }
+
+        let tests = [
+            Test {
+                input: "let a = 5; a;",
+                expected: 5,
+            },
+            Test {
+                input: "let a = 5 * 5; a;",
+                expected: 25,
+            },
+            Test {
+                input: "let a = 5; let b = a; b;",
+                expected: 5,
+            },
+            Test {
+                input: "let a = 5; let b = a; let c = a + b + 5; c;",
+                expected: 15,
+            },
+        ];
+
+        for test in tests {
+            match test_eval(test.input) {
+                Ok(obj) => assert!(test_integer_object(&obj, test.expected)),
+                Err(err) => panic!("{err}"),
+            }
+        }
+    }
+
     fn test_eval(input: &str) -> Result<Object, EvalError> {
         let mut l = Lexer::new(input.to_string());
         let mut p = Parser::new(&mut l);
-
         let program = p.parse_program();
+        let mut env = Environment::new();
 
-        eval(Node::Program(program))
+        eval(Node::Program(program), &mut env)
     }
 
     fn test_integer_object(obj: &Object, expected: i64) -> bool {

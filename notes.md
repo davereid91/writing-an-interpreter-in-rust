@@ -7,3 +7,4 @@ Things we need to fix:
 - In `parse_call_arguments`, why do we return an Option instead of the empty vec?
 - Can we get rid of some of the optionals in our AST nodes and put in proper error handling?
 - Can we use only one boolean object? As shown on page 97
+- Try to remove the clones
