@@ -1,15 +1,23 @@
-use std::{collections::HashMap, fmt::Display};
+use std::{cell::RefCell, collections::HashMap, fmt::Display, rc::Rc};
 
-#[derive(Clone)]
+use crate::ast::{BlockStatement, Identifier};
+
 pub enum Object {
     Integer(i64),
     Boolean(bool),
-    Return(Box<Object>),
+    Return(Rc<Object>),
+    Fn(Fn),
     Null,
 }
 
+pub struct Fn {
+    parameters: Vec<Identifier>,
+    body: BlockStatement,
+    env: Rc<RefCell<Environment>>,
+}
+
 pub struct Environment {
-    store: HashMap<String, Object>,
+    store: HashMap<String, Rc<Object>>,
 }
 
 impl Display for Object {
@@ -19,6 +27,16 @@ impl Display for Object {
             Object::Boolean(bool) => write!(f, "{bool}"),
             Object::Return(rtn) => write!(f, "{rtn}"),
             Object::Null => write!(f, "null"),
+            Object::Fn(fnc) => {
+                let params = fnc
+                    .parameters
+                    .iter()
+                    .map(|param| param.value.clone())
+                    .collect::<Vec<String>>()
+                    .join(", ");
+
+                write!(f, "fn({params}) {{\n {} \n}}", fnc.body)
+            }
         }
     }
 }
@@ -29,6 +47,7 @@ impl Object {
             Object::Integer(_) => "INTEGER",
             Object::Boolean(_) => "BOOLEAN",
             Object::Return(_) => "RETURN",
+            Object::Fn(_) => "FUNCTION",
             Object::Null => "NULL",
         }
     }
@@ -41,12 +60,12 @@ impl Environment {
         }
     }
 
-    pub fn get(&self, name: &str) -> Option<&Object> {
+    pub fn get(&self, name: &str) -> Option<&Rc<Object>> {
         self.store.get(name)
     }
 
-    pub fn set(&mut self, name: String, val: Object) -> Object {
-        let obj = val.clone();
+    pub fn set(&mut self, name: String, val: Rc<Object>) -> Rc<Object> {
+        let obj = Rc::clone(&val);
 
         self.store.insert(name, val);
 

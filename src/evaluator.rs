@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use crate::{
     ast::{BlockStatement, Expression, Identifier, Node, Statement},
     object::{Environment, Object},
@@ -5,7 +7,7 @@ use crate::{
 
 type EvalError = String;
 
-pub fn eval(node: Node, env: &mut Environment) -> Result<Object, EvalError> {
+pub fn eval(node: Node, env: &mut Environment) -> Result<Rc<Object>, EvalError> {
     match node {
         Node::Program(program) => eval_statements(&program.statements, env),
         Node::Statement(statement) => eval_statement(&statement, env),
@@ -13,10 +15,13 @@ pub fn eval(node: Node, env: &mut Environment) -> Result<Object, EvalError> {
     }
 }
 
-fn eval_expression(expression: &Expression, env: &mut Environment) -> Result<Object, EvalError> {
+fn eval_expression(
+    expression: &Expression,
+    env: &mut Environment,
+) -> Result<Rc<Object>, EvalError> {
     match expression {
-        Expression::IntegerLiteral(int) => Ok(Object::Integer(int.value)),
-        Expression::Boolean(bool) => Ok(Object::Boolean(bool.value)),
+        Expression::IntegerLiteral(int) => Ok(Rc::new(Object::Integer(int.value))),
+        Expression::Boolean(bool) => Ok(Rc::new(Object::Boolean(bool.value))),
         Expression::Prefix(prefix) => {
             let right = eval_expression(&prefix.right, env)?;
             eval_prefix_expression(&prefix.operator, &right)
@@ -35,7 +40,7 @@ fn eval_expression(expression: &Expression, env: &mut Environment) -> Result<Obj
 
             match &if_expr.alternative {
                 Some(alternative) => eval_block_statement(alternative, env),
-                None => Ok(Object::Null),
+                None => Ok(Rc::new(Object::Null)),
             }
         }
         Expression::Identifier(ident) => eval_identifier(ident, env),
@@ -43,13 +48,13 @@ fn eval_expression(expression: &Expression, env: &mut Environment) -> Result<Obj
     }
 }
 
-fn eval_statement(statement: &Statement, env: &mut Environment) -> Result<Object, EvalError> {
+fn eval_statement(statement: &Statement, env: &mut Environment) -> Result<Rc<Object>, EvalError> {
     match statement {
         Statement::Expression(expr_stmt) => eval_expression(&expr_stmt.expression, env),
         Statement::Block(block_stmt) => eval_statements(&block_stmt.statements, env),
         Statement::Return(return_stmt) => {
             let val = eval_expression(&return_stmt.return_value, env)?;
-            Ok(Object::Return(Box::new(val)))
+            Ok(Rc::new(Object::Return(val)))
         }
         Statement::Let(let_stmt) => {
             let val = eval_expression(&let_stmt.value, env)?;
@@ -60,14 +65,17 @@ fn eval_statement(statement: &Statement, env: &mut Environment) -> Result<Object
     }
 }
 
-fn eval_statements(statements: &[Statement], env: &mut Environment) -> Result<Object, EvalError> {
-    let mut result = Object::Null;
+fn eval_statements(
+    statements: &[Statement],
+    env: &mut Environment,
+) -> Result<Rc<Object>, EvalError> {
+    let mut result = Rc::new(Object::Null);
 
     for statement in statements {
         result = eval_statement(statement, env)?;
 
-        if let Object::Return(return_value) = result {
-            return Ok(*return_value);
+        if let Object::Return(return_value) = &*result {
+            return Ok(Rc::clone(return_value));
         }
     }
 
@@ -77,13 +85,13 @@ fn eval_statements(statements: &[Statement], env: &mut Environment) -> Result<Ob
 fn eval_block_statement(
     statement: &BlockStatement,
     env: &mut Environment,
-) -> Result<Object, EvalError> {
-    let mut result = Object::Null;
+) -> Result<Rc<Object>, EvalError> {
+    let mut result = Rc::new(Object::Null);
 
     for statement in &statement.statements {
         result = eval_statement(statement, env)?;
 
-        if let Object::Return(_) = result {
+        if let Object::Return(_) = *result {
             return Ok(result);
         }
     }
@@ -91,7 +99,7 @@ fn eval_block_statement(
     Ok(result)
 }
 
-fn eval_prefix_expression(operator: &str, right: &Object) -> Result<Object, EvalError> {
+fn eval_prefix_expression(operator: &str, right: &Object) -> Result<Rc<Object>, EvalError> {
     match operator {
         "!" => Ok(eval_bang_operator_expression(right)),
         "-" => eval_minus_prefix_operator_expression(right),
@@ -103,7 +111,7 @@ fn eval_infix_expression(
     operator: &str,
     left: &Object,
     right: &Object,
-) -> Result<Object, EvalError> {
+) -> Result<Rc<Object>, EvalError> {
     if let Object::Integer(int_left) = left {
         if let Object::Integer(int_right) = right {
             return eval_integer_infix_expression(operator, *int_left, *int_right);
@@ -113,8 +121,8 @@ fn eval_infix_expression(
     if let Object::Boolean(bool_left) = left {
         if let Object::Boolean(bool_right) = right {
             return match operator {
-                "==" => Ok(Object::Boolean(bool_left == bool_right)),
-                "!=" => Ok(Object::Boolean(bool_left != bool_right)),
+                "==" => Ok(Rc::new(Object::Boolean(bool_left == bool_right))),
+                "!=" => Ok(Rc::new(Object::Boolean(bool_left != bool_right))),
                 unknown => Err(format!(
                     "unknown operator: {} {unknown} {}",
                     left.get_type(),
@@ -131,17 +139,19 @@ fn eval_infix_expression(
     ))
 }
 
-fn eval_bang_operator_expression(right: &Object) -> Object {
-    match right {
+fn eval_bang_operator_expression(right: &Object) -> Rc<Object> {
+    let result = match right {
         Object::Boolean(bool) => Object::Boolean(!bool),
         Object::Null => Object::Boolean(true),
         _ => Object::Boolean(false),
-    }
+    };
+
+    Rc::new(result)
 }
 
-fn eval_minus_prefix_operator_expression(right: &Object) -> Result<Object, EvalError> {
+fn eval_minus_prefix_operator_expression(right: &Object) -> Result<Rc<Object>, EvalError> {
     if let Object::Integer(int) = right {
-        Ok(Object::Integer(-int))
+        Ok(Rc::new(Object::Integer(-int)))
     } else {
         Err(format!("unknown operator: -{}", right.get_type()))
     }
@@ -151,21 +161,25 @@ fn eval_integer_infix_expression(
     operator: &str,
     int_left: i64,
     int_right: i64,
-) -> Result<Object, EvalError> {
-    match operator {
-        "+" => Ok(Object::Integer(int_left + int_right)),
-        "-" => Ok(Object::Integer(int_left - int_right)),
-        "*" => Ok(Object::Integer(int_left * int_right)),
-        "/" => Ok(Object::Integer(int_left / int_right)),
-        "<" => Ok(Object::Boolean(int_left < int_right)),
-        ">" => Ok(Object::Boolean(int_left > int_right)),
-        "==" => Ok(Object::Boolean(int_left == int_right)),
-        "!=" => Ok(Object::Boolean(int_left != int_right)),
-        unknown => Err(format!("unknown operator: {unknown}")),
-    }
+) -> Result<Rc<Object>, EvalError> {
+    let result = match operator {
+        "+" => Object::Integer(int_left + int_right),
+        "-" => Object::Integer(int_left - int_right),
+        "*" => Object::Integer(int_left * int_right),
+        "/" => Object::Integer(int_left / int_right),
+        "<" => Object::Boolean(int_left < int_right),
+        ">" => Object::Boolean(int_left > int_right),
+        "==" => Object::Boolean(int_left == int_right),
+        "!=" => Object::Boolean(int_left != int_right),
+        unknown => {
+            return Err(format!("unknown operator: {unknown}"));
+        }
+    };
+
+    Ok(Rc::new(result))
 }
 
-fn eval_identifier(ident: &Identifier, env: &mut Environment) -> Result<Object, EvalError> {
+fn eval_identifier(ident: &Identifier, env: &mut Environment) -> Result<Rc<Object>, EvalError> {
     let val = env.get(&ident.value);
 
     match val {
@@ -593,7 +607,7 @@ mod tests {
         }
     }
 
-    fn test_eval(input: &str) -> Result<Object, EvalError> {
+    fn test_eval(input: &str) -> Result<Rc<Object>, EvalError> {
         let mut l = Lexer::new(input.to_string());
         let mut p = Parser::new(&mut l);
         let program = p.parse_program();
