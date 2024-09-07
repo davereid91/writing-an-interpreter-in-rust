@@ -1,4 +1,8 @@
-use std::io::{self, stdout, BufRead, Write};
+use std::{
+    cell::RefCell,
+    io::{self, stdout, BufRead, Write},
+    rc::Rc,
+};
 
 use crate::{ast::Node, evaluator::eval, lexer::Lexer, object::Environment, parser::Parser};
 
@@ -18,7 +22,7 @@ const MONKEY_FACE: &str = r#"            __,__
 
 pub fn start() {
     let stdin = io::stdin();
-    let mut env = Environment::new();
+    let env = Rc::new(RefCell::new(Environment::new()));
 
     print!("{}", PROMPT);
 
@@ -40,7 +44,7 @@ pub fn start() {
             continue;
         }
 
-        let evaluated = eval(Node::Program(program), &mut env);
+        let evaluated = eval(Node::Program(program), Rc::clone(&env));
 
         match evaluated {
             Ok(obj) => println!("{}", obj),

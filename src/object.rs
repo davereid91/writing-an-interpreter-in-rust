@@ -11,10 +11,12 @@ pub enum Object {
 }
 
 pub struct Fn {
-    parameters: Vec<Identifier>,
-    body: BlockStatement,
-    env: Rc<RefCell<Environment>>,
+    pub parameters: Vec<Identifier>,
+    pub body: BlockStatement,
+    pub env: Env,
 }
+
+pub type Env = Rc<RefCell<Environment>>;
 
 pub struct Environment {
     store: HashMap<String, Rc<Object>>,

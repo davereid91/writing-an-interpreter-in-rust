@@ -2,77 +2,81 @@ use std::rc::Rc;
 
 use crate::{
     ast::{BlockStatement, Expression, Identifier, Node, Statement},
-    object::{Environment, Object},
+    object::{Env, Fn, Object},
 };
 
 type EvalError = String;
 
-pub fn eval(node: Node, env: &mut Environment) -> Result<Rc<Object>, EvalError> {
+pub fn eval(node: Node, env: Env) -> Result<Rc<Object>, EvalError> {
     match node {
-        Node::Program(program) => eval_statements(&program.statements, env),
-        Node::Statement(statement) => eval_statement(&statement, env),
-        Node::Expression(expression) => eval_expression(&expression, env),
+        Node::Program(program) => eval_statements(program.statements, env),
+        Node::Statement(statement) => eval_statement(statement, env),
+        Node::Expression(expression) => eval_expression(expression, env),
     }
 }
 
-fn eval_expression(
-    expression: &Expression,
-    env: &mut Environment,
-) -> Result<Rc<Object>, EvalError> {
+fn eval_expression(expression: Expression, env: Env) -> Result<Rc<Object>, EvalError> {
     match expression {
         Expression::IntegerLiteral(int) => Ok(Rc::new(Object::Integer(int.value))),
         Expression::Boolean(bool) => Ok(Rc::new(Object::Boolean(bool.value))),
         Expression::Prefix(prefix) => {
-            let right = eval_expression(&prefix.right, env)?;
+            let right = eval_expression(*prefix.right, env)?;
             eval_prefix_expression(&prefix.operator, &right)
         }
         Expression::Infix(infix) => {
-            let left = eval_expression(&infix.left, env)?;
-            let right = eval_expression(&infix.right, env)?;
+            let left = eval_expression(*infix.left, Rc::clone(&env))?;
+            let right = eval_expression(*infix.right, env)?;
             eval_infix_expression(&infix.operator, &left, &right)
         }
         Expression::If(if_expr) => {
-            let condition = eval_expression(&if_expr.condition, env)?;
+            let condition = eval_expression(*if_expr.condition, Rc::clone(&env))?;
 
             if is_truthy(&condition) {
-                return eval_block_statement(&if_expr.consequence, env);
+                return eval_block_statement(if_expr.consequence, env);
             }
 
-            match &if_expr.alternative {
+            match if_expr.alternative {
                 Some(alternative) => eval_block_statement(alternative, env),
                 None => Ok(Rc::new(Object::Null)),
             }
         }
         Expression::Identifier(ident) => eval_identifier(ident, env),
+        Expression::FnLiteral(fnc) => {
+            let params = fnc.parameters;
+            let body = fnc.body;
+
+            Ok(Rc::new(Object::Fn(Fn {
+                parameters: params,
+                env,
+                body,
+            })))
+        }
         _ => todo!(),
     }
 }
 
-fn eval_statement(statement: &Statement, env: &mut Environment) -> Result<Rc<Object>, EvalError> {
+fn eval_statement(statement: Statement, env: Env) -> Result<Rc<Object>, EvalError> {
     match statement {
-        Statement::Expression(expr_stmt) => eval_expression(&expr_stmt.expression, env),
-        Statement::Block(block_stmt) => eval_statements(&block_stmt.statements, env),
+        Statement::Expression(expr_stmt) => eval_expression(expr_stmt.expression, env),
+        Statement::Block(block_stmt) => eval_statements(block_stmt.statements, env),
         Statement::Return(return_stmt) => {
-            let val = eval_expression(&return_stmt.return_value, env)?;
+            let val = eval_expression(return_stmt.return_value, env)?;
             Ok(Rc::new(Object::Return(val)))
         }
         Statement::Let(let_stmt) => {
-            let val = eval_expression(&let_stmt.value, env)?;
-            let val = env.set(let_stmt.name.value.clone(), val);
+            let val = eval_expression(let_stmt.value, Rc::clone(&env))?;
+            let val = env.borrow_mut().set(let_stmt.name.value.clone(), val);
 
             Ok(val)
         }
     }
 }
 
-fn eval_statements(
-    statements: &[Statement],
-    env: &mut Environment,
-) -> Result<Rc<Object>, EvalError> {
+fn eval_statements(statements: Vec<Statement>, env: Env) -> Result<Rc<Object>, EvalError> {
     let mut result = Rc::new(Object::Null);
 
     for statement in statements {
-        result = eval_statement(statement, env)?;
+        result = eval_statement(statement, Rc::clone(&env))?;
 
         if let Object::Return(return_value) = &*result {
             return Ok(Rc::clone(return_value));
@@ -82,14 +86,11 @@ fn eval_statements(
     Ok(result)
 }
 
-fn eval_block_statement(
-    statement: &BlockStatement,
-    env: &mut Environment,
-) -> Result<Rc<Object>, EvalError> {
+fn eval_block_statement(statement: BlockStatement, env: Env) -> Result<Rc<Object>, EvalError> {
     let mut result = Rc::new(Object::Null);
 
-    for statement in &statement.statements {
-        result = eval_statement(statement, env)?;
+    for statement in statement.statements {
+        result = eval_statement(statement, Rc::clone(&env))?;
 
         if let Object::Return(_) = *result {
             return Ok(result);
@@ -179,7 +180,8 @@ fn eval_integer_infix_expression(
     Ok(Rc::new(result))
 }
 
-fn eval_identifier(ident: &Identifier, env: &mut Environment) -> Result<Rc<Object>, EvalError> {
+fn eval_identifier(ident: Identifier, env: Env) -> Result<Rc<Object>, EvalError> {
+    let env = env.borrow_mut();
     let val = env.get(&ident.value);
 
     match val {
@@ -198,6 +200,9 @@ fn is_truthy(obj: &Object) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use crate::object::Environment;
+    use std::cell::RefCell;
+
     use crate::{lexer::Lexer, object::Object, parser::Parser};
 
     use super::*;
@@ -607,13 +612,29 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_function_object() {
+        let input = "fn(x) { x + 2 };";
+        let obj = test_eval(input).unwrap();
+
+        if let Object::Fn(fnc) = &*obj {
+            assert_eq!(fnc.parameters.len(), 1);
+            assert_eq!(fnc.parameters[0].to_string(), "x");
+            assert_eq!(fnc.body.to_string(), "(x + 2)");
+
+            return;
+        }
+
+        panic!("object is not Function. Got {}", obj)
+    }
+
     fn test_eval(input: &str) -> Result<Rc<Object>, EvalError> {
         let mut l = Lexer::new(input.to_string());
         let mut p = Parser::new(&mut l);
         let program = p.parse_program();
-        let mut env = Environment::new();
+        let env = Rc::new(RefCell::new(Environment::new()));
 
-        eval(Node::Program(program), &mut env)
+        eval(Node::Program(program), env)
     }
 
     fn test_integer_object(obj: &Object, expected: i64) -> bool {
