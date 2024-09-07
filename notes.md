@@ -8,3 +8,4 @@ Things we need to fix:
 - Can we get rid of some of the optionals in our AST nodes and put in proper error handling?
 - Can we use only one boolean object? As shown on page 97
 - Try to remove the clones
+- Is there a better way we can do the Rc::clone stuff for Env in evaluator? For example, should we be doing fn(env: Env) or fn(env: &Env)

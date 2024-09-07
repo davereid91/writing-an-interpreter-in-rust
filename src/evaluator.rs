@@ -51,7 +51,12 @@ fn eval_expression(expression: Expression, env: Env) -> Result<Rc<Object>, EvalE
                 body,
             })))
         }
-        _ => todo!(),
+        Expression::Call(call) => {
+            let fnc = eval_expression(*call.function, Rc::clone(&env))?;
+            let args = eval_expressions(call.arguments, env)?;
+
+            todo!()
+        }
     }
 }
 
@@ -81,6 +86,17 @@ fn eval_statements(statements: Vec<Statement>, env: Env) -> Result<Rc<Object>, E
         if let Object::Return(return_value) = &*result {
             return Ok(Rc::clone(return_value));
         }
+    }
+
+    Ok(result)
+}
+
+fn eval_expressions(expressions: Vec<Expression>, env: Env) -> Result<Vec<Rc<Object>>, EvalError> {
+    let mut result = Vec::new();
+
+    for expression in expressions {
+        let evaluated = eval_expression(expression, Rc::clone(&env))?;
+        result.push(evaluated);
     }
 
     Ok(result)
@@ -626,6 +642,49 @@ mod tests {
         }
 
         panic!("object is not Function. Got {}", obj)
+    }
+    
+    #[test]
+    fn test_function_application() {
+        struct Test<'a> {
+            input: &'a str,
+            expected: i64,
+        }
+
+        let tests = [
+            Test {
+                input: "let identity = fn(x) { x; }; identity(5);",
+                expected: 5,
+            },
+            Test {
+                input: "let identity = fn(x) { return x; }; identity(5);",
+                expected: 5,
+            },
+            Test {
+                input: "let double = fn(x) { x * 2 }; double(5);",
+                expected: 10,
+            },
+            Test {
+                input: "let add = fn(x, y) { x + y }; add(5, 5);",
+                expected: 10,
+            },
+            Test {
+                input: "let add = fn(x, y) { x + y }; add(5 + 5, add(5, 5));",
+                expected: 20,
+            },
+            Test {
+                input: "fn(x) { x; }(5)",
+                expected: 5,
+            },
+        ];
+
+        for test in tests {
+            match test_eval(test.input) {
+                Ok(obj) => assert!(test_integer_object(&obj, test.expected)),
+                Err(err) => panic!("{err}"),
+            }
+        }
+
     }
 
     fn test_eval(input: &str) -> Result<Rc<Object>, EvalError> {
