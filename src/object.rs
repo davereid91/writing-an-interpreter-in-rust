@@ -20,6 +20,7 @@ pub type Env = Rc<RefCell<Environment>>;
 
 pub struct Environment {
     store: HashMap<String, Rc<Object>>,
+    outer: Option<Env>,
 }
 
 impl Display for Object {
@@ -59,11 +60,23 @@ impl Environment {
     pub fn new() -> Self {
         Self {
             store: HashMap::new(),
+            outer: None,
         }
     }
 
-    pub fn get(&self, name: &str) -> Option<&Rc<Object>> {
-        self.store.get(name)
+    pub fn new_enclosed_environment(outer: Env) -> Self {
+        let mut env = Self::new();
+        env.outer = Some(outer);
+
+        env
+    }
+
+    pub fn get(&self, name: &str) -> Option<Rc<Object>> {
+        self.store.get(name).cloned().or_else(|| {
+            self.outer
+                .as_ref()
+                .and_then(|outer| outer.borrow().get(name))
+        })
     }
 
     pub fn set(&mut self, name: String, val: Rc<Object>) -> Rc<Object> {

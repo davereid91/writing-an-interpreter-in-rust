@@ -1,8 +1,8 @@
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc};
 
 use crate::{
     ast::{BlockStatement, Expression, Identifier, Node, Statement},
-    object::{Env, Fn, Object},
+    object::{Env, Environment, Fn, Object},
 };
 
 type EvalError = String;
@@ -55,7 +55,7 @@ fn eval_expression(expression: Expression, env: Env) -> Result<Rc<Object>, EvalE
             let fnc = eval_expression(*call.function, Rc::clone(&env))?;
             let args = eval_expressions(call.arguments, env)?;
 
-            todo!()
+            apply_function(fnc, args)
         }
     }
 }
@@ -212,6 +212,41 @@ fn is_truthy(obj: &Object) -> bool {
         Object::Boolean(bool) => *bool,
         _ => true,
     }
+}
+
+fn apply_function(obj: Rc<Object>, args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
+    match &*obj {
+        Object::Fn(fnc) => {
+            let extended_env = extend_function_env(fnc, args);
+            let evaluated = eval_statements(
+                fnc.body.statements.clone(),
+                Rc::new(RefCell::new(extended_env)),
+            );
+
+            unwrap_return_value(evaluated)
+        }
+        unknown => Err(format!("not a function. Got {}", unknown)),
+    }
+}
+
+fn unwrap_return_value(obj: Result<Rc<Object>, String>) -> Result<Rc<Object>, EvalError> {
+    if let Ok(obj) = &obj {
+        if let Object::Return(rtn) = &**obj {
+            return Ok(Rc::clone(rtn));
+        }
+    }
+
+    obj
+}
+
+fn extend_function_env(fnc: &Fn, args: Vec<Rc<Object>>) -> Environment {
+    let mut env = Environment::new_enclosed_environment(Rc::clone(&fnc.env));
+
+    for (idx, parameter) in fnc.parameters.iter().enumerate() {
+        env.set(parameter.value.clone(), Rc::clone(&args[idx]));
+    }
+
+    env
 }
 
 #[cfg(test)]
@@ -643,7 +678,7 @@ mod tests {
 
         panic!("object is not Function. Got {}", obj)
     }
-    
+
     #[test]
     fn test_function_application() {
         struct Test<'a> {
@@ -684,7 +719,21 @@ mod tests {
                 Err(err) => panic!("{err}"),
             }
         }
+    }
 
+    #[test]
+    fn test_closures() {
+        let input = "
+            let newAdder = fn(x) {
+                fn(y) { x + y };
+            };
+
+            let addTwo = newAdder(2);
+            addTwo(2);
+        ";
+
+        let obj = test_eval(input).unwrap();
+        assert!(test_integer_object(&obj, 4));
     }
 
     fn test_eval(input: &str) -> Result<Rc<Object>, EvalError> {

@@ -12,7 +12,7 @@ pub struct Program {
     pub statements: Vec<Statement>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Statement {
     Let(LetStatement),
     Return(ReturnStatement),
@@ -20,7 +20,7 @@ pub enum Statement {
     Block(BlockStatement),
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Expression {
     Identifier(Identifier),
     IntegerLiteral(IntegerLiteral),
@@ -32,51 +32,51 @@ pub enum Expression {
     Call(CallExpression),
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct LetStatement {
     pub token: Token,
     pub name: Identifier,
     pub value: Expression,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ReturnStatement {
     pub token: Token,
     pub return_value: Expression,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ExpressionStatement {
     pub token: Token,
     pub expression: Expression,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct BlockStatement {
     pub token: Token,
     pub statements: Vec<Statement>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Identifier {
     pub token: Token,
     pub value: String,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct IntegerLiteral {
     pub token: Token,
     pub value: i64,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct PrefixExpression {
     pub token: Token,
     pub operator: String,
     pub right: Box<Expression>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct InfixExpression {
     pub token: Token,
     pub left: Box<Expression>,
@@ -84,13 +84,13 @@ pub struct InfixExpression {
     pub right: Box<Expression>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct BooleanExpression {
     pub token: Token,
     pub value: bool,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct IfExpression {
     pub token: Token,
     pub condition: Box<Expression>,
@@ -98,14 +98,14 @@ pub struct IfExpression {
     pub alternative: Option<BlockStatement>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct FnLiteral {
     pub token: Token,
     pub parameters: Vec<Identifier>,
     pub body: BlockStatement,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct CallExpression {
     pub token: Token,
     pub function: Box<Expression>,
