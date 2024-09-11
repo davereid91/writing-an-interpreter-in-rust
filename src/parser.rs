@@ -525,7 +525,7 @@ impl<'a> Parser<'a> {
     fn parse_string_literal(&mut self) -> Result<Expression, ParseError> {
         Ok(Expression::String(StringExpression {
             token: self.cur_token.clone(),
-            value: self.cur_token.literal.clone()
+            value: self.cur_token.literal.clone(),
         }))
     }
 }
@@ -1460,9 +1460,12 @@ mod tests {
                 Expression::String(string_expr) => {
                     assert_eq!(string_expr.value, "hello world")
                 }
-                unknown => panic!("expression is not a String. Got {}", unknown)
-            }
-            unknown => panic!("program.statements[0] is not an expression statement. Got {}", unknown)
+                unknown => panic!("expression is not a String. Got {}", unknown),
+            },
+            unknown => panic!(
+                "program.statements[0] is not an expression statement. Got {}",
+                unknown
+            ),
         }
     }
 

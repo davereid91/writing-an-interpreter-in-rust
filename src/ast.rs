@@ -30,7 +30,7 @@ pub enum Expression {
     If(IfExpression),
     FnLiteral(FnLiteral),
     Call(CallExpression),
-    String(StringExpression)
+    String(StringExpression),
 }
 
 #[derive(Clone, Debug)]
@@ -116,7 +116,7 @@ pub struct CallExpression {
 #[derive(Clone, Debug)]
 pub struct StringExpression {
     pub token: Token,
-    pub value: String
+    pub value: String,
 }
 
 impl Display for Node {

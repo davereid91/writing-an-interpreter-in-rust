@@ -57,7 +57,7 @@ fn eval_expression(expression: Expression, env: Env) -> Result<Rc<Object>, EvalE
 
             apply_function(fnc, args)
         }
-        Expression::String(string) => Ok(Rc::new(Object::String(string.value)))
+        Expression::String(string) => Ok(Rc::new(Object::String(string.value))),
     }
 }
 
@@ -755,8 +755,8 @@ mod tests {
                 Object::String(string) => {
                     assert_eq!(string, "Hello World!")
                 }
-                unknown => panic!("object is not String. Got {}", unknown)
-            }
+                unknown => panic!("object is not String. Got {}", unknown),
+            },
             Err(err) => panic!("{err}"),
         }
     }

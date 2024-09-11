@@ -40,8 +40,8 @@ impl Display for Object {
                     .join(", ");
 
                 write!(f, "fn({params}) {{\n {} \n}}", fnc.body)
-            },
-            Object::String(string) => write!(f, "{string}")
+            }
+            Object::String(string) => write!(f, "{string}"),
         }
     }
 }
