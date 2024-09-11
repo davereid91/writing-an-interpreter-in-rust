@@ -4,7 +4,7 @@ use crate::{
     ast::{
         self, BlockStatement, BooleanExpression, CallExpression, Expression, ExpressionStatement,
         FnLiteral, Identifier, IfExpression, InfixExpression, IntegerLiteral, LetStatement,
-        PrefixExpression, Program, ReturnStatement, Statement,
+        PrefixExpression, Program, ReturnStatement, Statement, StringExpression,
     },
     lexer::Lexer,
     token::{Token, TokenType},
@@ -68,6 +68,7 @@ enum PrefixParseFn {
     GroupedExpression,
     IfExpression,
     FnLiteral,
+    StringLiteral,
 }
 
 #[derive(Clone)]
@@ -111,6 +112,7 @@ impl<'a> Parser<'a> {
         p.register_prefix(TokenType::LParen, PrefixParseFn::GroupedExpression);
         p.register_prefix(TokenType::If, PrefixParseFn::IfExpression);
         p.register_prefix(TokenType::Function, PrefixParseFn::FnLiteral);
+        p.register_prefix(TokenType::String, PrefixParseFn::StringLiteral);
 
         p.register_infix(TokenType::Plus, InfixParseFn::ParseInfixExpression);
         p.register_infix(TokenType::Minus, InfixParseFn::ParseInfixExpression);
@@ -281,6 +283,7 @@ impl<'a> Parser<'a> {
                 PrefixParseFn::GroupedExpression => self.parse_grouped_expression()?,
                 PrefixParseFn::IfExpression => self.parse_if_expression()?,
                 PrefixParseFn::FnLiteral => self.parse_function_literal()?,
+                PrefixParseFn::StringLiteral => self.parse_string_literal()?,
             },
             None => {
                 return Err(format!(
@@ -517,6 +520,13 @@ impl<'a> Parser<'a> {
         }
 
         Ok(identifiers)
+    }
+
+    fn parse_string_literal(&mut self) -> Result<Expression, ParseError> {
+        Ok(Expression::String(StringExpression {
+            token: self.cur_token.clone(),
+            value: self.cur_token.literal.clone()
+        }))
     }
 }
 
@@ -1431,6 +1441,28 @@ mod tests {
                     unknown
                 ),
             }
+        }
+    }
+
+    #[test]
+    fn test_string_literal_expression() {
+        let input = "\"hello world\"".to_string();
+        let mut l = Lexer::new(input);
+        let mut p = Parser::new(&mut l);
+
+        let program = p.parse_program();
+        check_parser_errors(&p);
+
+        let stmt = &program.statements[0];
+
+        match stmt {
+            Statement::Expression(expr_stmt) => match &expr_stmt.expression {
+                Expression::String(string_expr) => {
+                    assert_eq!(string_expr.value, "hello world")
+                }
+                unknown => panic!("expression is not a String. Got {}", unknown)
+            }
+            unknown => panic!("program.statements[0] is not an expression statement. Got {}", unknown)
         }
     }
 

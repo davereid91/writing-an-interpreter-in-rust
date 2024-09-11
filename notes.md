@@ -9,3 +9,5 @@ Things we need to fix:
 - Can we use only one boolean object? As shown on page 97
 - Try to remove the clones
 - Is there a better way we can do the Rc::clone stuff for Env in evaluator? For example, should we be doing fn(env: Env) or fn(env: &Env)
+- Can we make strings report an error when we reach the end of input
+- Can we make strings support character escaping?

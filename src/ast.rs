@@ -30,6 +30,7 @@ pub enum Expression {
     If(IfExpression),
     FnLiteral(FnLiteral),
     Call(CallExpression),
+    String(StringExpression)
 }
 
 #[derive(Clone, Debug)]
@@ -112,6 +113,12 @@ pub struct CallExpression {
     pub arguments: Vec<Expression>,
 }
 
+#[derive(Clone, Debug)]
+pub struct StringExpression {
+    pub token: Token,
+    pub value: String
+}
+
 impl Display for Node {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -170,6 +177,7 @@ impl Display for Expression {
                 Expression::If(if_expr) => if_expr.to_string(),
                 Expression::FnLiteral(fn_lit) => fn_lit.to_string(),
                 Expression::Call(call_expr) => call_expr.to_string(),
+                Expression::String(string_expr) => string_expr.to_string(),
             }
         )
     }
@@ -292,6 +300,12 @@ impl Display for CallExpression {
                 .collect::<Vec<String>>()
                 .join(", ")
         )
+    }
+}
+
+impl Display for StringExpression {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.token.literal)
     }
 }
 

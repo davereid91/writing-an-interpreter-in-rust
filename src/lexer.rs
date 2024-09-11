@@ -63,6 +63,7 @@ impl Lexer {
             '*' => Token::new(TokenType::Asterisk, self.ch.to_string()),
             '<' => Token::new(TokenType::Lt, self.ch.to_string()),
             '>' => Token::new(TokenType::Gt, self.ch.to_string()),
+            '"' => Token::new(TokenType::String, self.read_string()),
             '\x00' => Token::new(TokenType::Eof, "".to_string()),
             _ => {
                 if self.is_letter() {
@@ -125,6 +126,20 @@ impl Lexer {
         self.input[position..self.position].to_string()
     }
 
+    pub fn read_string(&mut self) -> String {
+        let position = self.position + 1;
+
+        loop {
+            self.read_char();
+
+            if self.ch == '"' || self.ch == '\x00' {
+                break;
+            }
+        }
+
+        self.input[position..self.position].to_string()
+    }
+
     pub fn skip_whitespace(&mut self) {
         while self.ch == ' ' || self.ch == '\t' || self.ch == '\n' || self.ch == '\r' {
             self.read_char();
@@ -166,6 +181,8 @@ mod tests {
 
         10 == 10;
         10 != 9;
+        \"foobar\"
+        \"foo bar\"
         "
         .to_string();
         let mut lexer = Lexer::new(input);
@@ -244,6 +261,8 @@ mod tests {
             (TokenType::NotEq, "!="),
             (TokenType::Int, "9"),
             (TokenType::Semicolon, ";"),
+            (TokenType::String, "foobar"),
+            (TokenType::String, "foo bar"),
             (TokenType::Eof, ""),
         ];
 

@@ -57,6 +57,7 @@ fn eval_expression(expression: Expression, env: Env) -> Result<Rc<Object>, EvalE
 
             apply_function(fnc, args)
         }
+        Expression::String(string) => Ok(Rc::new(Object::String(string.value)))
     }
 }
 
@@ -743,6 +744,21 @@ mod tests {
         let env = Rc::new(RefCell::new(Environment::new()));
 
         eval(Node::Program(program), env)
+    }
+
+    #[test]
+    fn test_string_literal() {
+        let input = r#""Hello World!""#;
+
+        match test_eval(input) {
+            Ok(obj) => match &*obj {
+                Object::String(string) => {
+                    assert_eq!(string, "Hello World!")
+                }
+                unknown => panic!("object is not String. Got {}", unknown)
+            }
+            Err(err) => panic!("{err}"),
+        }
     }
 
     fn test_integer_object(obj: &Object, expected: i64) -> bool {

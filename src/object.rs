@@ -7,6 +7,7 @@ pub enum Object {
     Boolean(bool),
     Return(Rc<Object>),
     Fn(Fn),
+    String(String),
     Null,
 }
 
@@ -39,7 +40,8 @@ impl Display for Object {
                     .join(", ");
 
                 write!(f, "fn({params}) {{\n {} \n}}", fnc.body)
-            }
+            },
+            Object::String(string) => write!(f, "{string}")
         }
     }
 }
@@ -51,6 +53,7 @@ impl Object {
             Object::Boolean(_) => "BOOLEAN",
             Object::Return(_) => "RETURN",
             Object::Fn(_) => "FUNCTION",
+            Object::String(_) => "STRING",
             Object::Null => "NULL",
         }
     }

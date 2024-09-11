@@ -43,6 +43,7 @@ pub enum TokenType {
     Slash,
     Lt,
     Gt,
+    String,
     Comma,
     Semicolon,
     LParen,
