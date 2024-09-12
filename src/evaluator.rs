@@ -130,14 +130,11 @@ fn eval_infix_expression(
     left: &Object,
     right: &Object,
 ) -> Result<Rc<Object>, EvalError> {
-    if let Object::Integer(int_left) = left {
-        if let Object::Integer(int_right) = right {
-            return eval_integer_infix_expression(operator, *int_left, *int_right);
+    match (left, right) {
+        (Object::Integer(_), Object::Integer(_)) => {
+            eval_integer_infix_expression(operator, left, right)
         }
-    }
-
-    if let Object::Boolean(bool_left) = left {
-        if let Object::Boolean(bool_right) = right {
+        (Object::Boolean(bool_left), Object::Boolean(bool_right)) => {
             return match operator {
                 "==" => Ok(Rc::new(Object::Boolean(bool_left == bool_right))),
                 "!=" => Ok(Rc::new(Object::Boolean(bool_left != bool_right))),
@@ -148,13 +145,25 @@ fn eval_infix_expression(
                 )),
             };
         }
-    }
+        (Object::String(_), Object::String(_)) => {
+            eval_string_infix_expression(operator, left, right)
+        }
+        (unknown_left, unknown_right) => {
+            if unknown_left.get_type() != unknown_right.get_type() {
+                return Err(format!(
+                    "type mismatch: {} {operator} {}",
+                    left.get_type(),
+                    right.get_type()
+                ));
+            }
 
-    Err(format!(
-        "type mismatch: {} {operator} {}",
-        left.get_type(),
-        right.get_type()
-    ))
+            Err(format!(
+                "unknown operator: {} {operator} {}",
+                left.get_type(),
+                right.get_type()
+            ))
+        }
+    }
 }
 
 fn eval_bang_operator_expression(right: &Object) -> Rc<Object> {
@@ -177,9 +186,20 @@ fn eval_minus_prefix_operator_expression(right: &Object) -> Result<Rc<Object>, E
 
 fn eval_integer_infix_expression(
     operator: &str,
-    int_left: i64,
-    int_right: i64,
+    left: &Object,
+    right: &Object,
 ) -> Result<Rc<Object>, EvalError> {
+    let int_left = if let Object::Integer(val) = left {
+        val
+    } else {
+        unreachable!()
+    };
+    let int_right = if let Object::Integer(val) = right {
+        val
+    } else {
+        unreachable!()
+    };
+
     let result = match operator {
         "+" => Object::Integer(int_left + int_right),
         "-" => Object::Integer(int_left - int_right),
@@ -190,7 +210,40 @@ fn eval_integer_infix_expression(
         "==" => Object::Boolean(int_left == int_right),
         "!=" => Object::Boolean(int_left != int_right),
         unknown => {
-            return Err(format!("unknown operator: {unknown}"));
+            return Err(format!(
+                "unknown operator: {} {unknown} {}",
+                left.get_type(),
+                right.get_type()
+            ));
+        }
+    };
+
+    Ok(Rc::new(result))
+}
+
+fn eval_string_infix_expression(
+    operator: &str,
+    left: &Object,
+    right: &Object,
+) -> Result<Rc<Object>, EvalError> {
+    let str_left = if let Object::String(val) = left {
+        val
+    } else {
+        unreachable!()
+    };
+    let str_right = if let Object::String(val) = right {
+        val
+    } else {
+        unreachable!()
+    };
+    let result = match operator {
+        "+" => Object::String(format!("{str_left}{str_right}")),
+        unknown => {
+            return Err(format!(
+                "unknown operator: {} {unknown} {}",
+                left.get_type(),
+                right.get_type()
+            ));
         }
     };
 
@@ -618,6 +671,10 @@ mod tests {
                 input: "foobar",
                 expected: "identifier not found: foobar",
             },
+            Test {
+                input: r#""Hello" - "World""#,
+                expected: "unknown operator: STRING - STRING",
+            },
         ];
 
         for test in tests {
@@ -737,15 +794,6 @@ mod tests {
         assert!(test_integer_object(&obj, 4));
     }
 
-    fn test_eval(input: &str) -> Result<Rc<Object>, EvalError> {
-        let mut l = Lexer::new(input.to_string());
-        let mut p = Parser::new(&mut l);
-        let program = p.parse_program();
-        let env = Rc::new(RefCell::new(Environment::new()));
-
-        eval(Node::Program(program), env)
-    }
-
     #[test]
     fn test_string_literal() {
         let input = r#""Hello World!""#;
@@ -759,6 +807,30 @@ mod tests {
             },
             Err(err) => panic!("{err}"),
         }
+    }
+
+    #[test]
+    fn test_string_concatenation() {
+        let input = r#""Hello" + " " + "World!""#;
+
+        match test_eval(input) {
+            Ok(obj) => match &*obj {
+                Object::String(string) => {
+                    assert_eq!(string, "Hello World!")
+                }
+                unknown => panic!("object is not String. Got {}", unknown),
+            },
+            Err(err) => panic!("{err}"),
+        }
+    }
+
+    fn test_eval(input: &str) -> Result<Rc<Object>, EvalError> {
+        let mut l = Lexer::new(input.to_string());
+        let mut p = Parser::new(&mut l);
+        let program = p.parse_program();
+        let env = Rc::new(RefCell::new(Environment::new()));
+
+        eval(Node::Program(program), env)
     }
 
     fn test_integer_object(obj: &Object, expected: i64) -> bool {
