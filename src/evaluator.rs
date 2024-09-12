@@ -134,17 +134,15 @@ fn eval_infix_expression(
         (Object::Integer(_), Object::Integer(_)) => {
             eval_integer_infix_expression(operator, left, right)
         }
-        (Object::Boolean(bool_left), Object::Boolean(bool_right)) => {
-            match operator {
-                "==" => Ok(Rc::new(Object::Boolean(bool_left == bool_right))),
-                "!=" => Ok(Rc::new(Object::Boolean(bool_left != bool_right))),
-                unknown => Err(format!(
-                    "unknown operator: {} {unknown} {}",
-                    left.get_type(),
-                    right.get_type()
-                )),
-            }
-        }
+        (Object::Boolean(bool_left), Object::Boolean(bool_right)) => match operator {
+            "==" => Ok(Rc::new(Object::Boolean(bool_left == bool_right))),
+            "!=" => Ok(Rc::new(Object::Boolean(bool_left != bool_right))),
+            unknown => Err(format!(
+                "unknown operator: {} {unknown} {}",
+                left.get_type(),
+                right.get_type()
+            )),
+        },
         (Object::String(_), Object::String(_)) => {
             eval_string_infix_expression(operator, left, right)
         }
