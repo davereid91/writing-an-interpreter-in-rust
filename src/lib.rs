@@ -1,4 +1,5 @@
 mod ast;
+pub mod builtins;
 mod evaluator;
 mod lexer;
 mod object;

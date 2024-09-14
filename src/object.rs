@@ -1,6 +1,11 @@
 use std::{cell::RefCell, collections::HashMap, fmt::Display, rc::Rc};
 
-use crate::ast::{BlockStatement, Identifier};
+use crate::{
+    ast::{BlockStatement, Identifier},
+    evaluator::EvalError,
+};
+
+pub type BuiltInFunction = fn(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError>;
 
 pub enum Object {
     Integer(i64),
@@ -8,6 +13,7 @@ pub enum Object {
     Return(Rc<Object>),
     Fn(Fn),
     String(String),
+    BuiltIn(BuiltInFunction),
     Null,
 }
 
@@ -42,6 +48,7 @@ impl Display for Object {
                 write!(f, "fn({params}) {{\n {} \n}}", fnc.body)
             }
             Object::String(string) => write!(f, "{string}"),
+            Object::BuiltIn(_) => write!(f, "builtin function"),
         }
     }
 }
@@ -54,6 +61,7 @@ impl Object {
             Object::Return(_) => "RETURN",
             Object::Fn(_) => "FUNCTION",
             Object::String(_) => "STRING",
+            Object::BuiltIn(_) => "BUILTIN",
             Object::Null => "NULL",
         }
     }

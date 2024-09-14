@@ -2,10 +2,11 @@ use std::{cell::RefCell, rc::Rc};
 
 use crate::{
     ast::{BlockStatement, Expression, Identifier, Node, Statement},
+    builtins::BUILTINS,
     object::{Env, Environment, Fn, Object},
 };
 
-type EvalError = String;
+pub type EvalError = String;
 
 pub fn eval(node: Node, env: Env) -> Result<Rc<Object>, EvalError> {
     match node {
@@ -252,10 +253,15 @@ fn eval_identifier(ident: Identifier, env: Env) -> Result<Rc<Object>, EvalError>
     let env = env.borrow_mut();
     let val = env.get(&ident.value);
 
-    match val {
-        Some(obj) => Ok(obj.clone()),
-        None => Err(format!("identifier not found: {}", ident.value)),
+    if let Some(obj) = val {
+        return Ok(obj.clone());
+    };
+
+    if let Some(builtin) = BUILTINS.get(&ident.value.as_str()) {
+        return Ok(Rc::new(Object::BuiltIn(*builtin)));
     }
+
+    Err(format!("identifier not found: {}", ident.value))
 }
 
 fn is_truthy(obj: &Object) -> bool {
@@ -277,6 +283,7 @@ fn apply_function(obj: Rc<Object>, args: Vec<Rc<Object>>) -> Result<Rc<Object>, 
 
             unwrap_return_value(evaluated)
         }
+        Object::BuiltIn(builtin) => builtin(args),
         unknown => Err(format!("not a function. Got {}", unknown)),
     }
 }
@@ -819,6 +826,59 @@ mod tests {
                 unknown => panic!("object is not String. Got {}", unknown),
             },
             Err(err) => panic!("{err}"),
+        }
+    }
+
+    #[test]
+    fn test_builtin_function() {
+        struct ValidTest<'a> {
+            input: &'a str,
+            expected: i64,
+        }
+
+        struct ErrorTest<'a> {
+            input: &'a str,
+            expected: &'a str,
+        }
+
+        let valid_tests = [
+            ValidTest {
+                input: r#"len("")"#,
+                expected: 0,
+            },
+            ValidTest {
+                input: r#"len("four")"#,
+                expected: 4,
+            },
+            ValidTest {
+                input: r#"len("hello world")"#,
+                expected: 11,
+            },
+        ];
+
+        let error_tests = [
+            ErrorTest {
+                input: "len(1)",
+                expected: "argument to `len` not supported, got INTEGER",
+            },
+            ErrorTest {
+                input: r#"len("one", "two")"#,
+                expected: "wrong number of arguments. got=2, want=1",
+            },
+        ];
+
+        for test in valid_tests {
+            match test_eval(test.input) {
+                Ok(obj) => assert!(test_integer_object(&obj, test.expected)),
+                Err(err) => panic!("{err}"),
+            }
+        }
+
+        for test in error_tests {
+            match test_eval(test.input) {
+                Ok(obj) => panic!("Object is not an Error. Got {}", obj),
+                Err(err) => assert_eq!(err, test.expected),
+            }
         }
     }
 
