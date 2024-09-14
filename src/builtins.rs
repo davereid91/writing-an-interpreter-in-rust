@@ -23,7 +23,7 @@ fn len(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
         Object::String(str) => Ok(Rc::new(Object::Integer(str.len() as i64))),
         _ => Err(format!(
             "argument to `len` not supported, got {}",
-            &*args[0].get_type()
+            args[0].get_type()
         )),
     }
 }
