@@ -31,6 +31,7 @@ pub enum Expression {
     FnLiteral(FnLiteral),
     Call(CallExpression),
     String(StringExpression),
+    ArrayLiteral(ArrayLiteral),
 }
 
 #[derive(Clone, Debug)]
@@ -119,6 +120,12 @@ pub struct StringExpression {
     pub value: String,
 }
 
+#[derive(Clone, Debug)]
+pub struct ArrayLiteral {
+    pub token: Token,
+    pub elements: Vec<Expression>,
+}
+
 impl Display for Node {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -178,6 +185,7 @@ impl Display for Expression {
                 Expression::FnLiteral(fn_lit) => fn_lit.to_string(),
                 Expression::Call(call_expr) => call_expr.to_string(),
                 Expression::String(string_expr) => string_expr.to_string(),
+                Expression::ArrayLiteral(array_lit) => array_lit.to_string(),
             }
         )
     }
@@ -306,6 +314,20 @@ impl Display for CallExpression {
 impl Display for StringExpression {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.token.literal)
+    }
+}
+
+impl Display for ArrayLiteral {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "[{}]",
+            self.elements
+                .iter()
+                .map(|param| param.to_string())
+                .collect::<Vec<String>>()
+                .join(", ")
+        )
     }
 }
 

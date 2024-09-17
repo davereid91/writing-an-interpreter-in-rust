@@ -2,9 +2,9 @@ use std::collections::HashMap;
 
 use crate::{
     ast::{
-        self, BlockStatement, BooleanExpression, CallExpression, Expression, ExpressionStatement,
-        FnLiteral, Identifier, IfExpression, InfixExpression, IntegerLiteral, LetStatement,
-        PrefixExpression, Program, ReturnStatement, Statement, StringExpression,
+        self, ArrayLiteral, BlockStatement, BooleanExpression, CallExpression, Expression,
+        ExpressionStatement, FnLiteral, Identifier, IfExpression, InfixExpression, IntegerLiteral,
+        LetStatement, PrefixExpression, Program, ReturnStatement, Statement, StringExpression,
     },
     lexer::Lexer,
     token::{Token, TokenType},
@@ -69,6 +69,7 @@ enum PrefixParseFn {
     IfExpression,
     FnLiteral,
     StringLiteral,
+    ArrayLiteral,
 }
 
 #[derive(Clone)]
@@ -113,6 +114,7 @@ impl<'a> Parser<'a> {
         p.register_prefix(TokenType::If, PrefixParseFn::IfExpression);
         p.register_prefix(TokenType::Function, PrefixParseFn::FnLiteral);
         p.register_prefix(TokenType::String, PrefixParseFn::StringLiteral);
+        p.register_prefix(TokenType::LBracket, PrefixParseFn::ArrayLiteral);
 
         p.register_infix(TokenType::Plus, InfixParseFn::ParseInfixExpression);
         p.register_infix(TokenType::Minus, InfixParseFn::ParseInfixExpression);
@@ -284,6 +286,7 @@ impl<'a> Parser<'a> {
                 PrefixParseFn::IfExpression => self.parse_if_expression()?,
                 PrefixParseFn::FnLiteral => self.parse_function_literal()?,
                 PrefixParseFn::StringLiteral => self.parse_string_literal()?,
+                PrefixParseFn::ArrayLiteral => self.parse_array_literal()?,
             },
             None => {
                 return Err(format!(
@@ -349,7 +352,7 @@ impl<'a> Parser<'a> {
         Ok(Expression::Call(CallExpression {
             token: self.cur_token.clone(),
             function: Box::new(function),
-            arguments: self.parse_call_arguments()?,
+            arguments: self.parse_expression_list(TokenType::RParen)?
         }))
     }
 
@@ -527,6 +530,39 @@ impl<'a> Parser<'a> {
             token: self.cur_token.clone(),
             value: self.cur_token.literal.clone(),
         }))
+    }
+
+    fn parse_array_literal(&mut self) -> Result<Expression, ParseError> {
+        Ok(Expression::ArrayLiteral(ArrayLiteral {
+            token: self.cur_token.clone(),
+            elements: self.parse_expression_list(TokenType::RBracket)?,
+        }))
+    }
+
+    fn parse_expression_list(&mut self, end: TokenType) -> Result<Vec<Expression>, ParseError> {
+        let mut list = Vec::new();
+
+        if self.peek_token_is(end) {
+            self.next_token();
+            return Ok(list);
+        }
+
+        self.next_token();
+
+        list.push(self.parse_expression(Precedence::Lowest.enum_index())?);
+
+        while self.peek_token_is(TokenType::Comma) {
+            self.next_token();
+            self.next_token();
+
+            list.push(self.parse_expression(Precedence::Lowest.enum_index())?);
+        }
+
+        if !self.expect_peek(end) {
+            return Err("Unexpected end of expression list".to_string());
+        }
+
+        Ok(list)
     }
 }
 
@@ -1469,6 +1505,49 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_parsing_array_literals() {
+        let input = "[1, 2 * 2, 3 + 3]".to_string();
+        let mut l = Lexer::new(input);
+        let mut p = Parser::new(&mut l);
+
+        let program = p.parse_program();
+        check_parser_errors(&p);
+
+        let stmt = &program.statements[0];
+
+        match stmt {
+            Statement::Expression(expr_stmt) => match &expr_stmt.expression {
+                Expression::ArrayLiteral(array_lit) => {
+                    assert_eq!(array_lit.elements.len(), 3);
+
+                    if let Expression::IntegerLiteral(il) = &array_lit.elements[0] {
+                        assert!(test_integer_literal(&il, 1));
+                    } else {
+                        panic!("array_lit.elements[0] is not an integer literal")
+                    }
+
+                    if let Expression::Infix(infix_expr) = &array_lit.elements[1] {
+                        assert!(test_infix_expr(infix_expr, &2, "*", &2))
+                    } else {
+                        panic!("array_lit.elements[1] is not an infix expr")
+                    }
+
+                    if let Expression::Infix(infix_expr) = &array_lit.elements[2] {
+                        assert!(test_infix_expr(infix_expr, &3, "+", &3))
+                    } else {
+                        panic!("array_lit.elements[2] is not an infix expr")
+                    }
+                }
+                unknown => panic!("expression is not an ArrayLiteral. Got {}", unknown),
+            },
+            unknown => panic!(
+                "program.statements[0] is not an expression statement. Got {}",
+                unknown
+            ),
+        }
+    }
+
     fn test_let_statement(let_stmt: &LetStatement, name: &str) -> bool {
         if let_stmt.token.literal != "let" {
             eprintln!(
@@ -1499,7 +1578,7 @@ mod tests {
 
     fn test_integer_literal(il: &IntegerLiteral, value: i64) -> bool {
         if il.value != value {
-            eprintln!("il not an IntegerLiteral. Got {}", il);
+            eprintln!("il not an IntegerLiteral. Got {}. Expected {}", il, value);
             return false;
         }
 

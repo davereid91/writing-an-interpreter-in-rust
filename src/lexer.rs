@@ -46,6 +46,8 @@ impl Lexer {
             '-' => Token::new(TokenType::Minus, self.ch.to_string()),
             '{' => Token::new(TokenType::LBrace, self.ch.to_string()),
             '}' => Token::new(TokenType::RBrace, self.ch.to_string()),
+            '[' => Token::new(TokenType::LBracket, self.ch.to_string()),
+            ']' => Token::new(TokenType::RBracket, self.ch.to_string()),
             '!' => {
                 if self.peek_char() == '=' {
                     let ch = self.ch;
@@ -183,6 +185,7 @@ mod tests {
         10 != 9;
         \"foobar\"
         \"foo bar\"
+        [1, 2];
         "
         .to_string();
         let mut lexer = Lexer::new(input);
@@ -263,6 +266,12 @@ mod tests {
             (TokenType::Semicolon, ";"),
             (TokenType::String, "foobar"),
             (TokenType::String, "foo bar"),
+            (TokenType::LBracket, "["),
+            (TokenType::Int, "1"),
+            (TokenType::Comma, ","),
+            (TokenType::Int, "2"),
+            (TokenType::RBracket, "]"),
+            (TokenType::Semicolon, ";"),
             (TokenType::Eof, ""),
         ];
 
