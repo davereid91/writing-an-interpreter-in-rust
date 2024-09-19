@@ -59,7 +59,15 @@ fn eval_expression(expression: Expression, env: Env) -> Result<Rc<Object>, EvalE
             apply_function(fnc, args)
         }
         Expression::String(string) => Ok(Rc::new(Object::String(string.value))),
-        Expression::ArrayLiteral(array_lit) => todo!(),
+        Expression::ArrayLiteral(array_lit) => {
+            let elements = eval_expressions(array_lit.elements, Rc::clone(&env))?;
+
+            if elements.len() == 1 {
+                return Ok(Rc::clone(&elements[0]));
+            }
+
+            Ok(Rc::new(Object::Array(elements)))
+        }
         Expression::IndexExpression(array_lit) => todo!(),
     }
 }
@@ -881,6 +889,24 @@ mod tests {
                 Ok(obj) => panic!("Object is not an Error. Got {}", obj),
                 Err(err) => assert_eq!(err, test.expected),
             }
+        }
+    }
+
+    #[test]
+    fn test_array_literal() {
+        let input = "[1, 2 * 2, 3 + 3]";
+
+        match test_eval(input) {
+            Ok(obj) => match &*obj {
+                Object::Array(arr) => {
+                    assert_eq!(arr.len(), 3);
+                    assert!(test_integer_object(&arr[0], 1));
+                    assert!(test_integer_object(&arr[1], 4));
+                    assert!(test_integer_object(&arr[2], 6));
+                }
+                unknown => panic!("object is not an Array. Got {}", unknown),
+            },
+            Err(err) => panic!("{err}"),
         }
     }
 

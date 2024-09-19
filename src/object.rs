@@ -14,6 +14,7 @@ pub enum Object {
     Fn(Fn),
     String(String),
     BuiltIn(BuiltInFunction),
+    Array(Vec<Rc<Object>>),
     Null,
 }
 
@@ -49,6 +50,15 @@ impl Display for Object {
             }
             Object::String(string) => write!(f, "{string}"),
             Object::BuiltIn(_) => write!(f, "builtin function"),
+            Object::Array(arr) => {
+                let elements = arr
+                    .iter()
+                    .map(|el| el.to_string())
+                    .collect::<Vec<String>>()
+                    .join(", ");
+
+                write!(f, "[{}]", elements)
+            }
         }
     }
 }
@@ -62,6 +72,7 @@ impl Object {
             Object::Fn(_) => "FUNCTION",
             Object::String(_) => "STRING",
             Object::BuiltIn(_) => "BUILTIN",
+            Object::Array(_) => "ARRAY",
             Object::Null => "NULL",
         }
     }
