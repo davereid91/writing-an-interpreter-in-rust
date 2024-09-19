@@ -32,6 +32,7 @@ pub enum Expression {
     Call(CallExpression),
     String(StringExpression),
     ArrayLiteral(ArrayLiteral),
+    IndexExpression(IndexExpression),
 }
 
 #[derive(Clone, Debug)]
@@ -126,6 +127,13 @@ pub struct ArrayLiteral {
     pub elements: Vec<Expression>,
 }
 
+#[derive(Clone, Debug)]
+pub struct IndexExpression {
+    pub token: Token,
+    pub left: Box<Expression>,
+    pub index: Box<Expression>,
+}
+
 impl Display for Node {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -186,6 +194,7 @@ impl Display for Expression {
                 Expression::Call(call_expr) => call_expr.to_string(),
                 Expression::String(string_expr) => string_expr.to_string(),
                 Expression::ArrayLiteral(array_lit) => array_lit.to_string(),
+                Expression::IndexExpression(index_expr) => index_expr.to_string(),
             }
         )
     }
@@ -328,6 +337,12 @@ impl Display for ArrayLiteral {
                 .collect::<Vec<String>>()
                 .join(", ")
         )
+    }
+}
+
+impl Display for IndexExpression {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "({}[{}])", self.left, self.index)
     }
 }
 

@@ -3,8 +3,9 @@ use std::collections::HashMap;
 use crate::{
     ast::{
         self, ArrayLiteral, BlockStatement, BooleanExpression, CallExpression, Expression,
-        ExpressionStatement, FnLiteral, Identifier, IfExpression, InfixExpression, IntegerLiteral,
-        LetStatement, PrefixExpression, Program, ReturnStatement, Statement, StringExpression,
+        ExpressionStatement, FnLiteral, Identifier, IfExpression, IndexExpression, InfixExpression,
+        IntegerLiteral, LetStatement, PrefixExpression, Program, ReturnStatement, Statement,
+        StringExpression,
     },
     lexer::Lexer,
     token::{Token, TokenType},
@@ -19,6 +20,7 @@ enum Precedence {
     Product,     // *
     Prefix,      // -x or !x
     Call,        // my_function(x)
+    Index,
 }
 
 impl Precedence {
@@ -31,6 +33,7 @@ impl Precedence {
             Precedence::Product => 5,
             Precedence::Prefix => 6,
             Precedence::Call => 7,
+            Precedence::Index => 8,
         }
     }
 }
@@ -55,6 +58,7 @@ impl From<&TokenType> for Precedence {
             TokenType::Plus | TokenType::Minus => Self::Sum,
             TokenType::Slash | TokenType::Asterisk => Self::Product,
             TokenType::LParen => Self::Call,
+            TokenType::LBracket => Self::Index,
             _ => Self::Lowest,
         }
     }
@@ -76,6 +80,7 @@ enum PrefixParseFn {
 enum InfixParseFn {
     ParseInfixExpression,
     ParseCallExpression,
+    ParseIndexExpression,
 }
 
 type ParseError = String;
@@ -125,6 +130,7 @@ impl<'a> Parser<'a> {
         p.register_infix(TokenType::Lt, InfixParseFn::ParseInfixExpression);
         p.register_infix(TokenType::Gt, InfixParseFn::ParseInfixExpression);
         p.register_infix(TokenType::LParen, InfixParseFn::ParseCallExpression);
+        p.register_infix(TokenType::LBracket, InfixParseFn::ParseIndexExpression);
 
         p
     }
@@ -312,6 +318,7 @@ impl<'a> Parser<'a> {
                 left_expr = match infix {
                     InfixParseFn::ParseInfixExpression => self.parse_infix_expression(left_expr)?,
                     InfixParseFn::ParseCallExpression => self.parse_call_expression(left_expr)?,
+                    InfixParseFn::ParseIndexExpression => self.parse_index_expression(left_expr)?,
                 }
             }
         }
@@ -352,7 +359,7 @@ impl<'a> Parser<'a> {
         Ok(Expression::Call(CallExpression {
             token: self.cur_token.clone(),
             function: Box::new(function),
-            arguments: self.parse_expression_list(TokenType::RParen)?
+            arguments: self.parse_expression_list(TokenType::RParen)?,
         }))
     }
 
@@ -563,6 +570,24 @@ impl<'a> Parser<'a> {
         }
 
         Ok(list)
+    }
+
+    fn parse_index_expression(&mut self, left_expr: Expression) -> Result<Expression, ParseError> {
+        let index_token = self.cur_token.clone();
+
+        self.next_token();
+
+        let index_field = self.parse_expression(Precedence::Lowest.enum_index())?;
+
+        if !self.expect_peek(TokenType::RBracket) {
+            return Err("Expected right bracket".to_string());
+        }
+
+        Ok(Expression::IndexExpression(IndexExpression {
+            token: index_token,
+            left: Box::new(left_expr),
+            index: Box::new(index_field),
+        }))
     }
 }
 
@@ -1086,6 +1111,14 @@ mod tests {
                 input: "add(a + b + c * d / f + g)",
                 expected: "add((((a + b) + ((c * d) / f)) + g))",
             },
+            Tests {
+                input: "a * [1, 2, 3, 4][b * c] * d",
+                expected: "((a * ([1, 2, 3, 4][(b * c)])) * d)",
+            },
+            Tests {
+                input: "add(a * b[2], b[1], 2 * [1, 2][1])",
+                expected: "add((a * (b[2])), (b[1]), (2 * ([1, 2][1])))",
+            },
         ];
 
         for test in tests {
@@ -1540,6 +1573,47 @@ mod tests {
                     }
                 }
                 unknown => panic!("expression is not an ArrayLiteral. Got {}", unknown),
+            },
+            unknown => panic!(
+                "program.statements[0] is not an expression statement. Got {}",
+                unknown
+            ),
+        }
+    }
+
+    #[test]
+    fn test_parsing_index_expressions() {
+        let input = "myArray[1 + 1]".to_string();
+        let mut l = Lexer::new(input);
+        let mut p = Parser::new(&mut l);
+
+        let program = p.parse_program();
+        check_parser_errors(&p);
+
+        let stmt = &program.statements[0];
+
+        match stmt {
+            Statement::Expression(expr_stmt) => match &expr_stmt.expression {
+                Expression::IndexExpression(index_expr) => {
+                    match &*index_expr.left {
+                        Expression::Identifier(ident) => {
+                            if !test_identifier(ident, "myArray") {
+                                return;
+                            }
+                        }
+                        _ => return,
+                    }
+
+                    match &*index_expr.index {
+                        Expression::Infix(infix_expr) => {
+                            if !test_infix_expr(infix_expr, &1, "+", &1) {
+                                return;
+                            }
+                        }
+                        _ => return,
+                    }
+                }
+                unknown => panic!("expression is not a String. Got {}", unknown),
             },
             unknown => panic!(
                 "program.statements[0] is not an expression statement. Got {}",

@@ -59,7 +59,8 @@ fn eval_expression(expression: Expression, env: Env) -> Result<Rc<Object>, EvalE
             apply_function(fnc, args)
         }
         Expression::String(string) => Ok(Rc::new(Object::String(string.value))),
-        Expression::ArrayLiteral(array_lit) => todo!()
+        Expression::ArrayLiteral(array_lit) => todo!(),
+        Expression::IndexExpression(array_lit) => todo!(),
     }
 }
 
