@@ -345,7 +345,7 @@ fn extend_function_env(fnc: &Fn, args: Vec<Rc<Object>>) -> Environment {
 #[cfg(test)]
 mod tests {
     use crate::object::Environment;
-    use std::cell::RefCell;
+    use std::{cell::RefCell, iter::zip};
 
     use crate::{lexer::Lexer, object::Object, parser::Parser};
 
@@ -864,10 +864,10 @@ mod tests {
     }
 
     #[test]
-    fn test_builtin_function() {
+    fn test_builtin_function_len() {
         struct ValidTest<'a> {
             input: &'a str,
-            expected: i64,
+            expected: Option<i64>,
         }
 
         struct ErrorTest<'a> {
@@ -878,15 +878,23 @@ mod tests {
         let valid_tests = [
             ValidTest {
                 input: r#"len("")"#,
-                expected: 0,
+                expected: Some(0),
             },
             ValidTest {
                 input: r#"len("four")"#,
-                expected: 4,
+                expected: Some(4),
             },
             ValidTest {
                 input: r#"len("hello world")"#,
-                expected: 11,
+                expected: Some(11),
+            },
+            ValidTest {
+                input: "len([1, 2, 3])",
+                expected: Some(3),
+            },
+            ValidTest {
+                input: "len([])",
+                expected: Some(0),
             },
         ];
 
@@ -902,9 +910,210 @@ mod tests {
         ];
 
         for test in valid_tests {
-            match test_eval(test.input) {
-                Ok(obj) => assert!(test_integer_object(&obj, test.expected)),
+            let evaluated = match test_eval(test.input) {
+                Ok(obj) => obj,
                 Err(err) => panic!("{err}"),
+            };
+
+            match test.expected {
+                Some(int) => assert!(test_integer_object(&evaluated, int)),
+                None => assert!(test_null_object(&evaluated)),
+            }
+        }
+
+        for test in error_tests {
+            match test_eval(test.input) {
+                Ok(obj) => panic!("Object is not an Error. Got {}", obj),
+                Err(err) => assert_eq!(err, test.expected),
+            }
+        }
+    }
+
+    // #[test]
+    // fn test_builtin_function_puts() {
+    //     struct ValidTest<'a> {
+    //         input: &'a str,
+    //         expected: Option<i64>,
+    //     }
+    //
+    //     let valid_tests = [ValidTest {
+    //         input: r#"puts("hello", "world!")"#,
+    //         expected: None,
+    //     }];
+    //
+    //     for test in valid_tests {
+    //         let evaluated = match test_eval(test.input) {
+    //             Ok(obj) => obj,
+    //             Err(err) => panic!("{err}"),
+    //         };
+    //
+    //         match test.expected {
+    //             Some(int) => assert!(test_integer_object(&evaluated, int)),
+    //             None => assert!(test_null_object(&evaluated)),
+    //         }
+    //     }
+    // }
+
+    #[test]
+    fn test_builtin_function_first() {
+        struct ValidTest<'a> {
+            input: &'a str,
+            expected: Option<i64>,
+        }
+
+        struct ErrorTest<'a> {
+            input: &'a str,
+            expected: &'a str,
+        }
+
+        let valid_tests = [
+            ValidTest {
+                input: "first([1, 2, 3])",
+                expected: Some(1),
+            },
+            ValidTest {
+                input: "first([])",
+                expected: None,
+            },
+        ];
+
+        let error_tests = [ErrorTest {
+            input: "first(1)",
+            expected: "argument to `first` must be ARRAY, got INTEGER",
+        }];
+
+        for test in valid_tests {
+            let evaluated = match test_eval(test.input) {
+                Ok(obj) => obj,
+                Err(err) => panic!("{err}"),
+            };
+
+            match test.expected {
+                Some(int) => assert!(test_integer_object(&evaluated, int)),
+                None => assert!(test_null_object(&evaluated)),
+            }
+        }
+
+        for test in error_tests {
+            match test_eval(test.input) {
+                Ok(obj) => panic!("Object is not an Error. Got {}", obj),
+                Err(err) => assert_eq!(err, test.expected),
+            }
+        }
+    }
+
+    #[test]
+    fn test_builtin_function_last() {
+        struct ValidTest<'a> {
+            input: &'a str,
+            expected: Option<i64>,
+        }
+
+        struct ErrorTest<'a> {
+            input: &'a str,
+            expected: &'a str,
+        }
+
+        let valid_tests = [
+            ValidTest {
+                input: "last([1, 2, 3])",
+                expected: Some(3),
+            },
+            ValidTest {
+                input: "last([])",
+                expected: None,
+            },
+        ];
+
+        let error_tests = [ErrorTest {
+            input: "last(1)",
+            expected: "argument to `last` must be ARRAY, got INTEGER",
+        }];
+
+        for test in valid_tests {
+            let evaluated = match test_eval(test.input) {
+                Ok(obj) => obj,
+                Err(err) => panic!("{err}"),
+            };
+
+            match test.expected {
+                Some(int) => assert!(test_integer_object(&evaluated, int)),
+                None => assert!(test_null_object(&evaluated)),
+            }
+        }
+
+        for test in error_tests {
+            match test_eval(test.input) {
+                Ok(obj) => panic!("Object is not an Error. Got {}", obj),
+                Err(err) => assert_eq!(err, test.expected),
+            }
+        }
+    }
+
+    #[test]
+    fn test_builtin_function_rest() {
+        struct ValidTest<'a> {
+            input: &'a str,
+            expected: Option<[i64; 2]>,
+        }
+
+        let valid_tests = [
+            ValidTest {
+                input: "rest([1, 2, 3])",
+                expected: Some([2, 3]),
+            },
+            ValidTest {
+                input: "rest([])",
+                expected: None,
+            },
+        ];
+
+        for test in valid_tests {
+            let evaluated = match test_eval(test.input) {
+                Ok(obj) => obj,
+                Err(err) => panic!("{err}"),
+            };
+
+            match test.expected {
+                Some(expected) => {
+                    assert!(test_array_object(&evaluated, &expected));
+                }
+                None => assert!(test_null_object(&evaluated)),
+            }
+        }
+    }
+
+    #[test]
+    fn test_builtin_function_push() {
+        struct ValidTest<'a> {
+            input: &'a str,
+            expected: Option<[i64; 1]>,
+        }
+
+        struct ErrorTest<'a> {
+            input: &'a str,
+            expected: &'a str,
+        }
+
+        let valid_tests = [ValidTest {
+            input: "push([], 1)",
+            expected: Some([1]),
+        }];
+
+        let error_tests = [ErrorTest {
+            input: "push(1, 1)",
+            expected: "argument to `push` must be ARRAY, got INTEGER",
+        }];
+
+        for test in valid_tests {
+            let evaluated = match test_eval(test.input) {
+                Ok(obj) => obj,
+                Err(err) => panic!("{err}"),
+            };
+
+            match test.expected {
+                Some(expected) => assert!(test_array_object(&evaluated, &expected)),
+                None => assert!(test_null_object(&evaluated)),
             }
         }
 
@@ -1045,6 +1254,37 @@ mod tests {
             Object::Null => true,
             unknown => {
                 eprintln!("Object is not Null. Got {}", unknown);
+                false
+            }
+        }
+    }
+
+    fn test_array_object(obj: &Object, expected: &[i64]) -> bool {
+        match obj {
+            Object::Array(array_lit) => {
+                array_lit.len() == expected.len()
+                    && array_lit
+                        .iter()
+                        .zip(expected)
+                        .all(|(el, &exp)| match &**el {
+                            Object::Integer(int) => {
+                                if *int == exp {
+                                    true
+                                } else {
+                                    eprintln!(
+                                        "Int and expected do not match. Got={int}. Want={exp}"
+                                    );
+                                    false
+                                }
+                            }
+                            unknown => {
+                                eprintln!("El is not an Integer. Got {}", unknown);
+                                false
+                            }
+                        })
+            }
+            unknown => {
+                eprintln!("Object is not Array. Got {}", unknown);
                 false
             }
         }

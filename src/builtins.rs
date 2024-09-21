@@ -7,8 +7,13 @@ use crate::{
 };
 
 lazy_static! {
-    pub static ref BUILTINS: HashMap<&'static str, BuiltInFunction> =
-        HashMap::from([("len", len as BuiltInFunction)]);
+    pub static ref BUILTINS: HashMap<&'static str, BuiltInFunction> = HashMap::from([
+        ("len", len as BuiltInFunction),
+        ("first", first as BuiltInFunction),
+        ("last", last as BuiltInFunction),
+        ("rest", rest as BuiltInFunction),
+        ("push", push as BuiltInFunction),
+    ]);
 }
 
 fn len(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
@@ -21,8 +26,111 @@ fn len(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
 
     match &*args[0] {
         Object::String(str) => Ok(Rc::new(Object::Integer(str.len() as i64))),
+        Object::Array(arr) => Ok(Rc::new(Object::Integer(arr.len() as i64))),
         _ => Err(format!(
             "argument to `len` not supported, got {}",
+            args[0].get_type()
+        )),
+    }
+}
+
+fn first(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
+    if args.len() != 1 {
+        return Err(format!(
+            "wrong number of arguments. got={}, want=1",
+            args.len()
+        ));
+    }
+
+    match &*args[0] {
+        Object::Array(arr) => {
+            if arr.first().is_some() {
+                return Ok(Rc::clone(&arr[0]));
+            }
+
+            return Ok(Rc::new(Object::Null));
+        }
+        _ => Err(format!(
+            "argument to `first` must be ARRAY, got {}",
+            args[0].get_type()
+        )),
+    }
+}
+
+fn last(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
+    if args.len() != 1 {
+        return Err(format!(
+            "wrong number of arguments. got={}, want=1",
+            args.len()
+        ));
+    }
+
+    match &*args[0] {
+        Object::Array(arr) => {
+            if arr.last().is_some() {
+                return Ok(Rc::clone(&arr[arr.len() - 1]));
+            }
+
+            return Ok(Rc::new(Object::Null));
+        }
+        _ => Err(format!(
+            "argument to `last` must be ARRAY, got {}",
+            args[0].get_type()
+        )),
+    }
+}
+
+fn rest(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
+    if args.len() != 1 {
+        return Err(format!(
+            "wrong number of arguments. got={}, want=1",
+            args.len()
+        ));
+    }
+
+    match &*args[0] {
+        Object::Array(arr) => {
+            if arr.len() > 0 {
+                let len = arr.len() - 1;
+                let mut target = vec![Rc::new(Object::Null); len];
+
+                // I think this is going to bump the Rc::clone and won't make a brand new object.
+                // It should be fine though as arrays are immutable in Monkey
+                target.clone_from_slice(&arr[1..]);
+
+                return Ok(Rc::new(Object::Array(target)));
+            }
+
+            return Ok(Rc::new(Object::Null));
+        }
+        _ => Err(format!(
+            "argument to `rest` must be ARRAY, got {}",
+            args[0].get_type()
+        )),
+    }
+}
+
+fn push(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
+    if args.len() != 2 {
+        return Err(format!(
+            "wrong number of arguments. got={}, want=2",
+            args.len()
+        ));
+    }
+
+    match &*args[0] {
+        Object::Array(arr) => {
+            let mut target = vec![Rc::new(Object::Null); arr.len()];
+
+            // I think this is going to bump the Rc::clone and won't make a brand new object.
+            // It should be fine though as arrays are immutable in Monkey
+            target.clone_from_slice(&arr[..]);
+            target.push(Rc::clone(&args[1]));
+
+            return Ok(Rc::new(Object::Array(target)));
+        }
+        _ => Err(format!(
+            "argument to `push` must be ARRAY, got {}",
             args[0].get_type()
         )),
     }
