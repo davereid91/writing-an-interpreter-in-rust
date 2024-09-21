@@ -62,13 +62,14 @@ fn eval_expression(expression: Expression, env: Env) -> Result<Rc<Object>, EvalE
         Expression::ArrayLiteral(array_lit) => {
             let elements = eval_expressions(array_lit.elements, Rc::clone(&env))?;
 
-            if elements.len() == 1 {
-                return Ok(Rc::clone(&elements[0]));
-            }
-
             Ok(Rc::new(Object::Array(elements)))
         }
-        Expression::IndexExpression(array_lit) => todo!(),
+        Expression::IndexExpression(index_expr) => {
+            let left = eval_expression(*index_expr.left, Rc::clone(&env))?;
+            let index = eval_expression(*index_expr.index, Rc::clone(&env))?;
+
+            eval_index_expression(&left, &index)
+        }
     }
 }
 
@@ -272,6 +273,29 @@ fn eval_identifier(ident: Identifier, env: Env) -> Result<Rc<Object>, EvalError>
     }
 
     Err(format!("identifier not found: {}", ident.value))
+}
+
+fn eval_index_expression(left: &Object, index: &Object) -> Result<Rc<Object>, EvalError> {
+    if let Object::Array(array_lit) = left {
+        if let Object::Integer(int) = index {
+            return eval_array_index_expression(array_lit, *int);
+        }
+    }
+
+    Err(format!("Index operator not supported: {}", left))
+}
+
+fn eval_array_index_expression(
+    array_lit: &Vec<Rc<Object>>,
+    idx: i64,
+) -> Result<Rc<Object>, String> {
+    let max = (array_lit.len() - 1) as i64;
+
+    if idx < 0 || idx > max {
+        return Ok(Rc::new(Object::Null));
+    }
+
+    Ok(Rc::clone(&array_lit[idx as usize]))
 }
 
 fn is_truthy(obj: &Object) -> bool {
@@ -907,6 +931,69 @@ mod tests {
                 unknown => panic!("object is not an Array. Got {}", unknown),
             },
             Err(err) => panic!("{err}"),
+        }
+    }
+
+    #[test]
+    fn test_array_index_expression() {
+        struct Tests<'a> {
+            input: &'a str,
+            expected: Option<i64>,
+        }
+
+        let tests = [
+            Tests {
+                input: "[1, 2, 3][0]",
+                expected: Some(1),
+            },
+            Tests {
+                input: "[1, 2, 3][1]",
+                expected: Some(2),
+            },
+            Tests {
+                input: "[1, 2, 3][2]",
+                expected: Some(3),
+            },
+            Tests {
+                input: "let i = 0; [1][i];",
+                expected: Some(1),
+            },
+            Tests {
+                input: "[1, 2, 3][1 + 1];",
+                expected: Some(3),
+            },
+            Tests {
+                input: "let myArray = [1, 2, 3]; myArray[2];",
+                expected: Some(3),
+            },
+            Tests {
+                input: "let myArray = [1, 2, 3]; myArray[0] + myArray[1] + myArray[2];",
+                expected: Some(6),
+            },
+            Tests {
+                input: "let myArray = [1, 2, 3]; let i = myArray[0]; myArray[i]",
+                expected: Some(2),
+            },
+            Tests {
+                input: "[1, 2, 3][3]",
+                expected: None,
+            },
+            Tests {
+                input: "[1, 2, 3][-1]",
+                expected: None,
+            },
+        ];
+
+        for test in tests {
+            let evaluated = match test_eval(test.input) {
+                Ok(obj) => obj,
+                Err(err) => panic!("{err}"),
+            };
+
+            match test.expected {
+                Some(int) => assert!(test_integer_object(&evaluated, int)),
+                None => assert!(test_null_object(&evaluated)),
+            }
         }
     }
 
