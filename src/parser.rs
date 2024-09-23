@@ -3,9 +3,9 @@ use std::collections::HashMap;
 use crate::{
     ast::{
         self, ArrayLiteral, BlockStatement, BooleanExpression, CallExpression, Expression,
-        ExpressionStatement, FnLiteral, Identifier, IfExpression, IndexExpression, InfixExpression,
-        IntegerLiteral, LetStatement, PrefixExpression, Program, ReturnStatement, Statement,
-        StringExpression,
+        ExpressionStatement, FnLiteral, HashLiteral, Identifier, IfExpression, IndexExpression,
+        InfixExpression, IntegerLiteral, LetStatement, PrefixExpression, Program, ReturnStatement,
+        Statement, StringExpression,
     },
     lexer::Lexer,
     token::{Token, TokenType},
@@ -74,6 +74,7 @@ enum PrefixParseFn {
     FnLiteral,
     StringLiteral,
     ArrayLiteral,
+    HashLiteral,
 }
 
 #[derive(Clone)]
@@ -120,6 +121,7 @@ impl<'a> Parser<'a> {
         p.register_prefix(TokenType::Function, PrefixParseFn::FnLiteral);
         p.register_prefix(TokenType::String, PrefixParseFn::StringLiteral);
         p.register_prefix(TokenType::LBracket, PrefixParseFn::ArrayLiteral);
+        p.register_prefix(TokenType::LBrace, PrefixParseFn::HashLiteral);
 
         p.register_infix(TokenType::Plus, InfixParseFn::ParseInfixExpression);
         p.register_infix(TokenType::Minus, InfixParseFn::ParseInfixExpression);
@@ -293,6 +295,7 @@ impl<'a> Parser<'a> {
                 PrefixParseFn::FnLiteral => self.parse_function_literal()?,
                 PrefixParseFn::StringLiteral => self.parse_string_literal()?,
                 PrefixParseFn::ArrayLiteral => self.parse_array_literal()?,
+                PrefixParseFn::HashLiteral => self.parse_hash_literal()?,
             },
             None => {
                 return Err(format!(
@@ -544,6 +547,36 @@ impl<'a> Parser<'a> {
             token: self.cur_token.clone(),
             elements: self.parse_expression_list(TokenType::RBracket)?,
         }))
+    }
+
+    fn parse_hash_literal(&mut self) -> Result<Expression, ParseError> {
+        let token = self.cur_token.clone();
+        let mut pairs = Vec::new();
+
+        while !self.peek_token_is(TokenType::RBrace) {
+            self.next_token();
+
+            let key = self.parse_expression(Precedence::Lowest.enum_index())?;
+
+            if !self.expect_peek(TokenType::Colon) {
+                return Err("Peek token is not Colon".to_string());
+            }
+
+            self.next_token();
+
+            let value = self.parse_expression(Precedence::Lowest.enum_index())?;
+            pairs.push((key, value));
+
+            if !self.peek_token_is(TokenType::RBrace) && !self.expect_peek(TokenType::Comma) {
+                return Err("Expected comma".to_string());
+            }
+        }
+
+        if !self.expect_peek(TokenType::RBrace) {
+            return Err("Expected right brace".to_string());
+        }
+
+        Ok(Expression::HashLiteral(HashLiteral { token, pairs }))
     }
 
     fn parse_expression_list(&mut self, end: TokenType) -> Result<Vec<Expression>, ParseError> {
@@ -1571,6 +1604,204 @@ mod tests {
                     } else {
                         panic!("array_lit.elements[2] is not an infix expr")
                     }
+                }
+                unknown => panic!("expression is not an ArrayLiteral. Got {}", unknown),
+            },
+            unknown => panic!(
+                "program.statements[0] is not an expression statement. Got {}",
+                unknown
+            ),
+        }
+    }
+
+    #[test]
+    fn test_parsing_hash_literals_string_keys() {
+        let input = "{\"one\": 1, \"two\": 2, \"three\": 3}".to_string();
+        let mut l = Lexer::new(input);
+        let mut p = Parser::new(&mut l);
+
+        let program = p.parse_program();
+        check_parser_errors(&p);
+
+        let stmt = &program.statements[0];
+
+        match stmt {
+            Statement::Expression(expr_stmt) => match &expr_stmt.expression {
+                Expression::HashLiteral(hash_lit) => {
+                    assert_eq!(hash_lit.pairs.len(), 3);
+                    let expected = HashMap::from([("one", 1), ("two", 2), ("three", 3)]);
+
+                    for (key, val) in hash_lit.pairs.iter() {
+                        match key {
+                            Expression::String(str_expr) => {
+                                let expected_value = expected[&str_expr.value.as_ref()];
+
+                                match val {
+                                    Expression::IntegerLiteral(int_lit) => {
+                                        assert!(test_integer_literal(&int_lit, expected_value))
+                                    }
+                                    unknown => panic!("Val is not an Integer. Got {}", unknown),
+                                }
+                            }
+                            unknown => panic!("Key is not a String. Got {}", unknown),
+                        }
+                    }
+                }
+                unknown => panic!("expression is not an HashLiteral. Got {}", unknown),
+            },
+            unknown => panic!(
+                "program.statements[0] is not an expression statement. Got {}",
+                unknown
+            ),
+        }
+    }
+
+    #[test]
+    fn test_parsing_hash_literals_integer_keys() {
+        let input = "{1: 1, 2: 2, 3: 3}".to_string();
+        let mut l = Lexer::new(input);
+        let mut p = Parser::new(&mut l);
+
+        let program = p.parse_program();
+        check_parser_errors(&p);
+
+        let stmt = &program.statements[0];
+
+        match stmt {
+            Statement::Expression(expr_stmt) => match &expr_stmt.expression {
+                Expression::HashLiteral(hash_lit) => {
+                    assert_eq!(hash_lit.pairs.len(), 3);
+                    let expected = HashMap::from([(1, 1), (2, 2), (3, 3)]);
+
+                    for (key, val) in hash_lit.pairs.iter() {
+                        match key {
+                            Expression::IntegerLiteral(int_lit) => {
+                                let expected_value = expected[&int_lit.value];
+
+                                match val {
+                                    Expression::IntegerLiteral(int_lit) => {
+                                        assert!(test_integer_literal(&int_lit, expected_value))
+                                    }
+                                    unknown => panic!("Val is not an Integer. Got {}", unknown),
+                                }
+                            }
+                            unknown => panic!("Key is not an IntegerLiteral. Got {}", unknown),
+                        }
+                    }
+                }
+                unknown => panic!("expression is not an HashLiteral. Got {}", unknown),
+            },
+            unknown => panic!(
+                "program.statements[0] is not an expression statement. Got {}",
+                unknown
+            ),
+        }
+    }
+    #[test]
+    fn test_parsing_hash_literals_boolean_keys() {
+        let input = "{true: 1, false: 2}".to_string();
+        let mut l = Lexer::new(input);
+        let mut p = Parser::new(&mut l);
+
+        let program = p.parse_program();
+        check_parser_errors(&p);
+
+        let stmt = &program.statements[0];
+
+        match stmt {
+            Statement::Expression(expr_stmt) => match &expr_stmt.expression {
+                Expression::HashLiteral(hash_lit) => {
+                    assert_eq!(hash_lit.pairs.len(), 2);
+                    let expected = HashMap::from([(true, 1), (false, 2)]);
+
+                    for (key, val) in hash_lit.pairs.iter() {
+                        match key {
+                            Expression::Boolean(bool_expr) => {
+                                let expected_value = expected[&bool_expr.value];
+
+                                match val {
+                                    Expression::IntegerLiteral(int_lit) => {
+                                        assert!(test_integer_literal(&int_lit, expected_value))
+                                    }
+                                    unknown => panic!("Val is not an Integer. Got {}", unknown),
+                                }
+                            }
+                            unknown => panic!("Key is not a Boolean. Got {}", unknown),
+                        }
+                    }
+                }
+                unknown => panic!("expression is not an HashLiteral. Got {}", unknown),
+            },
+            unknown => panic!(
+                "program.statements[0] is not an expression statement. Got {}",
+                unknown
+            ),
+        }
+    }
+
+    #[test]
+    fn test_parsing_hash_literals_with_expressions() {
+        let input = "{\"one\": 0 + 1, \"two\": 10 - 8, \"three\": 15 / 5}".to_string();
+        let mut l = Lexer::new(input);
+        let mut p = Parser::new(&mut l);
+
+        let program = p.parse_program();
+        check_parser_errors(&p);
+
+        let stmt = &program.statements[0];
+
+        match stmt {
+            Statement::Expression(expr_stmt) => match &expr_stmt.expression {
+                Expression::HashLiteral(hash_lit) => {
+                    assert_eq!(hash_lit.pairs.len(), 3);
+
+                    for (key, val) in hash_lit.pairs.iter() {
+                        match key {
+                            Expression::String(string_expr) => match val {
+                                Expression::Infix(infix_expr) => {
+                                    if string_expr.value == "one" {
+                                        assert!(test_infix_expr(infix_expr, &0, "+", &1));
+                                    } else if string_expr.value == "two" {
+                                        test_infix_expr(infix_expr, &10, "-", &8);
+                                    } else if string_expr.value == "three" {
+                                        test_infix_expr(infix_expr, &15, "/", &5);
+                                    } else {
+                                        panic!(
+                                            "The incorrect key is in the HashLiteral. Got {}",
+                                            string_expr.value
+                                        );
+                                    }
+                                }
+                                unknown => panic!("Val is not an InfixExpression. Got {}", unknown),
+                            },
+                            unknown => panic!("Key is not a String. Got {}", unknown),
+                        }
+                    }
+                }
+                unknown => panic!("expression is not an HashLiteral. Got {}", unknown),
+            },
+            unknown => panic!(
+                "program.statements[0] is not an expression statement. Got {}",
+                unknown
+            ),
+        }
+    }
+
+    #[test]
+    fn test_parsing_empty_hash_literals() {
+        let input = "{}".to_string();
+        let mut l = Lexer::new(input);
+        let mut p = Parser::new(&mut l);
+
+        let program = p.parse_program();
+        check_parser_errors(&p);
+
+        let stmt = &program.statements[0];
+
+        match stmt {
+            Statement::Expression(expr_stmt) => match &expr_stmt.expression {
+                Expression::HashLiteral(hash_lit) => {
+                    assert_eq!(hash_lit.pairs.len(), 0);
                 }
                 unknown => panic!("expression is not an ArrayLiteral. Got {}", unknown),
             },

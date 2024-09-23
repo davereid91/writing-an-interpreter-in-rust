@@ -1,4 +1,4 @@
-use std::fmt::Display;
+use std::{collections::HashMap, fmt::Display};
 
 use crate::token::Token;
 
@@ -32,6 +32,7 @@ pub enum Expression {
     Call(CallExpression),
     String(StringExpression),
     ArrayLiteral(ArrayLiteral),
+    HashLiteral(HashLiteral),
     IndexExpression(IndexExpression),
 }
 
@@ -128,6 +129,12 @@ pub struct ArrayLiteral {
 }
 
 #[derive(Clone, Debug)]
+pub struct HashLiteral {
+    pub token: Token,
+    pub pairs: Vec<(Expression, Expression)>,
+}
+
+#[derive(Clone, Debug)]
 pub struct IndexExpression {
     pub token: Token,
     pub left: Box<Expression>,
@@ -194,6 +201,7 @@ impl Display for Expression {
                 Expression::Call(call_expr) => call_expr.to_string(),
                 Expression::String(string_expr) => string_expr.to_string(),
                 Expression::ArrayLiteral(array_lit) => array_lit.to_string(),
+                Expression::HashLiteral(hash_lit) => hash_lit.to_string(),
                 Expression::IndexExpression(index_expr) => index_expr.to_string(),
             }
         )
@@ -334,6 +342,20 @@ impl Display for ArrayLiteral {
             self.elements
                 .iter()
                 .map(|param| param.to_string())
+                .collect::<Vec<String>>()
+                .join(", ")
+        )
+    }
+}
+
+impl Display for HashLiteral {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{{{}}}",
+            self.pairs
+                .iter()
+                .map(|(key, val)| format!("{}:{}", key.to_string(), val.to_string()))
                 .collect::<Vec<String>>()
                 .join(", ")
         )

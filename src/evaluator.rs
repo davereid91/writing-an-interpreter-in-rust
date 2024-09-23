@@ -70,6 +70,9 @@ fn eval_expression(expression: Expression, env: Env) -> Result<Rc<Object>, EvalE
 
             eval_index_expression(&left, &index)
         }
+        Expression::HashLiteral(hash_lit) => {
+            todo!();
+        }
     }
 }
 

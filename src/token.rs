@@ -61,4 +61,5 @@ pub enum TokenType {
     Return,
     Eq,
     NotEq,
+    Colon,
 }

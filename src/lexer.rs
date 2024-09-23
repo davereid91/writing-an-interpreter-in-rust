@@ -65,6 +65,7 @@ impl Lexer {
             '*' => Token::new(TokenType::Asterisk, self.ch.to_string()),
             '<' => Token::new(TokenType::Lt, self.ch.to_string()),
             '>' => Token::new(TokenType::Gt, self.ch.to_string()),
+            ':' => Token::new(TokenType::Colon, self.ch.to_string()),
             '"' => Token::new(TokenType::String, self.read_string()),
             '\x00' => Token::new(TokenType::Eof, "".to_string()),
             _ => {
@@ -186,6 +187,7 @@ mod tests {
         \"foobar\"
         \"foo bar\"
         [1, 2];
+        {\"foo\": \"bar\"}
         "
         .to_string();
         let mut lexer = Lexer::new(input);
@@ -272,6 +274,11 @@ mod tests {
             (TokenType::Int, "2"),
             (TokenType::RBracket, "]"),
             (TokenType::Semicolon, ";"),
+            (TokenType::LBrace, "{"),
+            (TokenType::String, "foo"),
+            (TokenType::Colon, ":"),
+            (TokenType::String, "bar"),
+            (TokenType::RBrace, "}"),
             (TokenType::Eof, ""),
         ];
 
