@@ -1,4 +1,4 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use crate::{
     ast::{BlockStatement, Expression, Identifier, Node, Statement},
@@ -71,7 +71,21 @@ fn eval_expression(expression: Expression, env: Env) -> Result<Rc<Object>, EvalE
             eval_index_expression(&left, &index)
         }
         Expression::HashLiteral(hash_lit) => {
-            todo!();
+            let mut pairs = HashMap::new();
+
+            for (key, val) in hash_lit.pairs {
+                let key = eval_expression(key, Rc::clone(&env))?;
+
+                if !key.is_hashable() {
+                    return Err(format!("unusable as hash key: {}", key));
+                }
+
+                let val = eval_expression(val, Rc::clone(&env))?;
+
+                pairs.insert(key, val);
+            }
+
+            Ok(Rc::new(Object::Hash(pairs)))
         }
     }
 }
@@ -1206,6 +1220,47 @@ mod tests {
                 Some(int) => assert!(test_integer_object(&evaluated, int)),
                 None => assert!(test_null_object(&evaluated)),
             }
+        }
+    }
+
+    #[test]
+    fn test_hash_literals() {
+        let input = r#"
+            let two = "two";
+            {
+                "one": 10 - 9,
+                two: 1 + 1,
+                "thr" + "ee": 6 / 2,
+                4: 4,
+                true: 5,
+                false: 6,
+            }
+        "#;
+
+        match test_eval(input) {
+            Ok(obj) => match &*obj {
+                Object::Hash(hash) => {
+                    assert_eq!(hash.len(), 6);
+
+                    let expected_map = HashMap::from([
+                        (Rc::new(Object::String("one".to_string())), 1),
+                        (Rc::new(Object::String("two".to_string())), 2),
+                        (Rc::new(Object::String("three".to_string())), 3),
+                        (Rc::new(Object::Integer(4)), 4),
+                        (Rc::new(Object::Boolean(true)), 5),
+                        (Rc::new(Object::Boolean(false)), 6),
+                    ]);
+
+                    for (expected_key, expected_val) in expected_map {
+                        match hash.get(&expected_key) {
+                            Some(obj) => assert!(test_integer_object(obj, expected_val)),
+                            None => panic!("no value for given key. Got {:?}", &expected_key),
+                        }
+                    }
+                }
+                unknown => panic!("object is not an Hash. Got {}", unknown),
+            },
+            Err(err) => panic!("{err}"),
         }
     }
 
