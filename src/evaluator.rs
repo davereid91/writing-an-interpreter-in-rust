@@ -11,8 +11,6 @@ pub type EvalError = String;
 pub fn eval(node: Node, env: Env) -> Result<Rc<Object>, EvalError> {
     match node {
         Node::Program(program) => eval_statements(program.statements, env),
-        Node::Statement(statement) => eval_statement(statement, env),
-        Node::Expression(expression) => eval_expression(expression, env),
     }
 }
 
@@ -382,7 +380,7 @@ fn extend_function_env(fnc: &Fn, args: Vec<Rc<Object>>) -> Environment {
 #[cfg(test)]
 mod tests {
     use crate::object::Environment;
-    use std::{cell::RefCell, iter::zip};
+    use std::cell::RefCell;
 
     use crate::{lexer::Lexer, object::Object, parser::Parser};
 

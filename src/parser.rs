@@ -366,30 +366,6 @@ impl<'a> Parser<'a> {
         }))
     }
 
-    fn parse_call_arguments(&mut self) -> Result<Vec<Expression>, ParseError> {
-        let mut args: Vec<Expression> = Vec::new();
-
-        if self.peek_token_is(TokenType::RParen) {
-            self.next_token();
-            return Ok(args);
-        }
-
-        self.next_token();
-        args.push(self.parse_expression(Precedence::Lowest.enum_index())?);
-
-        while self.peek_token_is(TokenType::Comma) {
-            self.next_token();
-            self.next_token();
-            args.push(self.parse_expression(Precedence::Lowest.enum_index())?);
-        }
-
-        if !self.expect_peek(TokenType::RParen) {
-            return Err("Peek TokenType is not an RParen".to_string());
-        }
-
-        Ok(args)
-    }
-
     fn parse_boolean(&self) -> Expression {
         Expression::Boolean(BooleanExpression {
             token: self.cur_token.clone(),

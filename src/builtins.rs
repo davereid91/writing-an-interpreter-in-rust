@@ -13,6 +13,7 @@ lazy_static! {
         ("last", last as BuiltInFunction),
         ("rest", rest as BuiltInFunction),
         ("push", push as BuiltInFunction),
+        ("puts", puts as BuiltInFunction),
     ]);
 }
 
@@ -134,4 +135,12 @@ fn push(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
             args[0].get_type()
         )),
     }
+}
+
+fn puts(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
+    for arg in args {
+        println!("{arg}");
+    }
+
+    Ok(Rc::new(Object::Null))
 }

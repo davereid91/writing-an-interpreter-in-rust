@@ -1,11 +1,9 @@
-use std::{collections::HashMap, fmt::Display};
+use std::fmt::Display;
 
 use crate::token::Token;
 
 pub enum Node {
     Program(Program),
-    Statement(Statement),
-    Expression(Expression),
 }
 
 pub struct Program {
@@ -145,8 +143,6 @@ impl Display for Node {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Node::Program(program) => program.fmt(f),
-            Node::Statement(statement) => statement.fmt(f),
-            Node::Expression(expression) => expression.fmt(f),
         }
     }
 }
