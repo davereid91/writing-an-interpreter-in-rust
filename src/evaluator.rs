@@ -299,7 +299,27 @@ fn eval_index_expression(left: &Object, index: &Object) -> Result<Rc<Object>, Ev
         }
     }
 
+    if let Object::Hash(_) = left {
+        return eval_hash_index_expression(left, index);
+    }
+
     Err(format!("Index operator not supported: {}", left))
+}
+
+fn eval_hash_index_expression(hash: &Object, index: &Object) -> Result<Rc<Object>, EvalError> {
+    match hash {
+        Object::Hash(hash_lit) => {
+            if !index.is_hashable() {
+                return Err(format!("unusable as hash key: {}", index.get_type()));
+            }
+
+            match hash_lit.get(index) {
+                Some(val) => Ok(Rc::clone(val)),
+                None => Ok(Rc::new(Object::Null)),
+            }
+        }
+        unknown => Err(format!("Expected Object::Hash. Got {}", unknown.get_type())),
+    }
 }
 
 fn eval_array_index_expression(
@@ -730,6 +750,10 @@ mod tests {
             Test {
                 input: r#""Hello" - "World""#,
                 expected: "unknown operator: STRING - STRING",
+            },
+            Test {
+                input: r#"{"name": "Monkey"}[fn(x) { x }];"#,
+                expected: "unusable as hash key: FUNCTION",
             },
         ];
 
@@ -1261,6 +1285,57 @@ mod tests {
                 unknown => panic!("object is not an Hash. Got {}", unknown),
             },
             Err(err) => panic!("{err}"),
+        }
+    }
+
+    #[test]
+    fn test_hash_index_expression() {
+        struct Tests<'a> {
+            input: &'a str,
+            expected: Option<i64>,
+        }
+
+        let tests = [
+            Tests {
+                input: r#"{"foo": 5}["foo"]"#,
+                expected: Some(5),
+            },
+            Tests {
+                input: r#"{"foo": 5}["bar"]"#,
+                expected: None,
+            },
+            Tests {
+                input: r#"let key = "foo"; {"foo": 5}[key]"#,
+                expected: Some(5),
+            },
+            Tests {
+                input: r#"{}["foo"]"#,
+                expected: None,
+            },
+            Tests {
+                input: r#"{5: 5}[5]"#,
+                expected: Some(5),
+            },
+            Tests {
+                input: r#"{true: 5}[true]"#,
+                expected: Some(5),
+            },
+            Tests {
+                input: r#"{false: 5}[false]"#,
+                expected: Some(5),
+            },
+        ];
+
+        for test in tests {
+            let evaluated = match test_eval(test.input) {
+                Ok(obj) => obj,
+                Err(err) => panic!("{err}"),
+            };
+
+            match test.expected {
+                Some(int) => assert!(test_integer_object(&evaluated, int)),
+                None => assert!(test_null_object(&evaluated)),
+            }
         }
     }
 
