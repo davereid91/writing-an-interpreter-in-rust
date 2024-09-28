@@ -2,10 +2,12 @@ use std::fmt::Display;
 
 use crate::token::Token;
 
+#[derive(Debug)]
 pub enum Node {
     Program(Program),
 }
 
+#[derive(Debug)]
 pub struct Program {
     pub statements: Vec<Statement>,
 }

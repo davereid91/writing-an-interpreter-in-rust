@@ -1,7 +1,7 @@
 use std::{cell::RefCell, collections::HashMap, fmt::Display, hash::Hash, rc::Rc};
 
 use crate::{
-    ast::{BlockStatement, Identifier},
+    ast::{BlockStatement, Expression, Identifier},
     evaluator::EvalError,
 };
 
@@ -13,6 +13,7 @@ pub enum Object {
     Boolean(bool),
     Return(Rc<Object>),
     Fn(Fn),
+    Quote(Quote),
     String(String),
     BuiltIn(BuiltInFunction),
     Array(Vec<Rc<Object>>),
@@ -33,6 +34,11 @@ pub type Env = Rc<RefCell<Environment>>;
 pub struct Environment {
     store: HashMap<String, Rc<Object>>,
     outer: Option<Env>,
+}
+
+#[derive(Debug)]
+pub struct Quote {
+    pub node: Option<Expression>,
 }
 
 impl Display for Object {
@@ -72,6 +78,14 @@ impl Display for Object {
 
                 write!(f, "{{{}}}", elements)
             }
+            Object::Quote(quote) => {
+                let quote = quote
+                    .node
+                    .as_ref()
+                    .map(ToString::to_string)
+                    .unwrap_or_default();
+                write!(f, "QUOTE({})", quote)
+            }
         }
     }
 }
@@ -87,6 +101,7 @@ impl Object {
             Object::BuiltIn(_) => "BUILTIN",
             Object::Array(_) => "ARRAY",
             Object::Hash(_) => "HASH",
+            Object::Quote(_) => "QUOTE",
             Object::Null => "NULL",
         }
     }
