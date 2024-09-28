@@ -1387,6 +1387,48 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_unquote() {
+        struct Tests<'a> {
+            input: &'a str,
+            expected: &'a str,
+        }
+
+        let tests = [
+            Tests {
+                input: "quote(unquote(4))",
+                expected: "4",
+            },
+            Tests {
+                input: "quote(unquote(4 + 4))",
+                expected: "8",
+            },
+            Tests {
+                input: "quote(8 + unquote(4 + 4))",
+                expected: "(8 + 8)",
+            },
+            Tests {
+                input: "quote(unquote(4 + 4) + 8)",
+                expected: "(8 + 8)",
+            },
+        ];
+
+        for test in tests {
+            match test_eval(test.input) {
+                Ok(obj) => match &*obj {
+                    Object::Quote(quote) => match &quote.node {
+                        Some(node) => {
+                            assert_eq!(node.to_string(), test.expected);
+                        }
+                        None => panic!("quote.node is None"),
+                    },
+                    unknown => panic!("expected Object::Quote. Got {}", unknown),
+                },
+                Err(err) => panic!("{err}"),
+            }
+        }
+    }
+
     fn test_eval(input: &str) -> Result<Rc<Object>, EvalError> {
         let mut l = Lexer::new(input.to_string());
         let mut p = Parser::new(&mut l);

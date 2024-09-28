@@ -1,6 +1,6 @@
 use phf::phf_map;
 
-#[derive(Clone, Debug)]
+#[derive(PartialEq, Clone, Debug)]
 pub struct Token {
     pub token_type: TokenType,
     pub literal: String,
