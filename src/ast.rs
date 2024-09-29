@@ -1,18 +1,16 @@
-use std::{fmt::Display, mem};
+use std::fmt::Display;
 
-use crate::token::{Token, TokenType};
+use crate::token::Token;
 
-#[derive(PartialEq, Debug)]
 pub enum Node {
     Program(Program),
 }
 
-#[derive(PartialEq, Debug)]
 pub struct Program {
     pub statements: Vec<Statement>,
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub enum Statement {
     Let(LetStatement),
     Return(ReturnStatement),
@@ -20,7 +18,7 @@ pub enum Statement {
     Block(BlockStatement),
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub enum Expression {
     Identifier(Identifier),
     IntegerLiteral(IntegerLiteral),
@@ -36,51 +34,51 @@ pub enum Expression {
     IndexExpression(IndexExpression),
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct LetStatement {
     pub token: Token,
     pub name: Identifier,
     pub value: Expression,
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct ReturnStatement {
     pub token: Token,
     pub return_value: Expression,
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct ExpressionStatement {
     pub token: Token,
     pub expression: Expression,
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct BlockStatement {
     pub token: Token,
     pub statements: Vec<Statement>,
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct Identifier {
     pub token: Token,
     pub value: String,
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct IntegerLiteral {
     pub token: Token,
     pub value: i64,
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct PrefixExpression {
     pub token: Token,
     pub operator: String,
     pub right: Box<Expression>,
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct InfixExpression {
     pub token: Token,
     pub left: Box<Expression>,
@@ -88,13 +86,13 @@ pub struct InfixExpression {
     pub right: Box<Expression>,
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct BooleanExpression {
     pub token: Token,
     pub value: bool,
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct IfExpression {
     pub token: Token,
     pub condition: Box<Expression>,
@@ -102,39 +100,39 @@ pub struct IfExpression {
     pub alternative: Option<BlockStatement>,
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct FnLiteral {
     pub token: Token,
     pub parameters: Vec<Identifier>,
     pub body: BlockStatement,
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct CallExpression {
     pub token: Token,
     pub function: Box<Expression>,
     pub arguments: Vec<Expression>,
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct StringExpression {
     pub token: Token,
     pub value: String,
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct ArrayLiteral {
     pub token: Token,
     pub elements: Vec<Expression>,
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct HashLiteral {
     pub token: Token,
     pub pairs: Vec<(Expression, Expression)>,
 }
 
-#[derive(PartialEq, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct IndexExpression {
     pub token: Token,
     pub left: Box<Expression>,
@@ -366,32 +364,6 @@ impl Display for IndexExpression {
     }
 }
 
-fn modify_statement(
-    statement: &mut Statement,
-    modifier_func: fn(&mut Statement) -> &Statement,
-) -> &Statement {
-    modifier_func(statement)
-}
-
-fn modify_statements(
-    statements: &mut Vec<Statement>,
-    modifier_func: fn(&mut Statement) -> &Statement,
-) {
-    for statement in statements {
-        modify_statement(statement, modifier_func);
-    }
-}
-
-pub fn modify(node: &mut Node, modifier_func: fn(&mut Statement) -> &Statement) -> &Node {
-    match node {
-        Node::Program(program) => {
-            modify_statements(&mut program.statements, modifier_func);
-        }
-    }
-
-    node
-}
-
 #[cfg(test)]
 mod tests {
     use crate::token::TokenType;
@@ -429,84 +401,5 @@ mod tests {
             "program.to_string is wrong. Got: {}",
             program
         )
-    }
-
-    #[test]
-    fn test_modify() {
-        let one = || {
-            Expression::IntegerLiteral(IntegerLiteral {
-                token: Token {
-                    token_type: TokenType::Int,
-                    literal: "1".to_string(),
-                },
-                value: 1,
-            })
-        };
-        let two = || {
-            Expression::IntegerLiteral(IntegerLiteral {
-                token: Token {
-                    token_type: TokenType::Int,
-                    literal: "1".to_string(),
-                },
-                value: 2,
-            })
-        };
-
-        fn turn_one_into_two(statement: &mut Statement) -> &Statement {
-            if let Statement::Expression(expr_stmt) = statement {
-                if let Expression::IntegerLiteral(int_lit) = &mut expr_stmt.expression {
-                    if int_lit.value == 1 {
-                        int_lit.value = 2;
-                    }
-                }
-            }
-
-            statement
-        }
-
-        #[derive(PartialEq)]
-        struct NodeExpr<'a> {
-            input: &'a mut Node,
-            expected: &'a mut Node,
-        }
-
-        let node_tests = [NodeExpr {
-            input: &mut Node::Program(Program {
-                statements: vec![Statement::Expression(ExpressionStatement {
-                    token: Token {
-                        token_type: TokenType::Int,
-                        literal: "1".to_string(),
-                    },
-                    expression: Expression::IntegerLiteral(IntegerLiteral {
-                        token: Token {
-                            token_type: TokenType::Int,
-                            literal: "1".to_string(),
-                        },
-                        value: 1,
-                    }),
-                })],
-            }),
-            expected: &mut Node::Program(Program {
-                statements: vec![Statement::Expression(ExpressionStatement {
-                    token: Token {
-                        token_type: TokenType::Int,
-                        literal: "1".to_string(),
-                    },
-                    expression: Expression::IntegerLiteral(IntegerLiteral {
-                        token: Token {
-                            token_type: TokenType::Int,
-                            literal: "1".to_string(),
-                        },
-                        value: 2,
-                    }),
-                })],
-            }),
-        }];
-
-        for test in node_tests {
-            let modified = modify(test.input, turn_one_into_two);
-
-            assert_eq!(modified, test.expected);
-        }
     }
 }

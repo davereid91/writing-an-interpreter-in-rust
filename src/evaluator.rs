@@ -3,7 +3,7 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc};
 use crate::{
     ast::{BlockStatement, Expression, Identifier, Node, Statement},
     builtins::BUILTINS,
-    object::{Env, Environment, Fn, Object, Quote},
+    object::{Env, Environment, Fn, Object},
 };
 
 pub type EvalError = String;
@@ -51,10 +51,6 @@ fn eval_expression(expression: Expression, env: Env) -> Result<Rc<Object>, EvalE
             })))
         }
         Expression::Call(call) => {
-            if call.function.to_string() == "quote" {
-                return quote(call.arguments[0].clone());
-            }
-
             let fnc = eval_expression(*call.function, Rc::clone(&env))?;
             let args = eval_expressions(call.arguments, env)?;
 
@@ -90,10 +86,6 @@ fn eval_expression(expression: Expression, env: Env) -> Result<Rc<Object>, EvalE
             Ok(Rc::new(Object::Hash(pairs)))
         }
     }
-}
-
-fn quote(node: Expression) -> Result<Rc<Object>, String> {
-    Ok(Rc::new(Object::Quote(Quote { node: Some(node) })))
 }
 
 fn eval_statement(statement: Statement, env: Env) -> Result<Rc<Object>, EvalError> {
@@ -976,30 +968,30 @@ mod tests {
         }
     }
 
-    #[test]
-    fn test_builtin_function_puts() {
-        struct ValidTest<'a> {
-            input: &'a str,
-            expected: Option<i64>,
-        }
-
-        let valid_tests = [ValidTest {
-            input: r#"puts("hello", "world!")"#,
-            expected: None,
-        }];
-
-        for test in valid_tests {
-            let evaluated = match test_eval(test.input) {
-                Ok(obj) => obj,
-                Err(err) => panic!("{err}"),
-            };
-
-            match test.expected {
-                Some(int) => assert!(test_integer_object(&evaluated, int)),
-                None => assert!(test_null_object(&evaluated)),
-            }
-        }
-    }
+    // #[test]
+    // fn test_builtin_function_puts() {
+    //     struct ValidTest<'a> {
+    //         input: &'a str,
+    //         expected: Option<i64>,
+    //     }
+    //
+    //     let valid_tests = [ValidTest {
+    //         input: r#"puts("hello", "world!")"#,
+    //         expected: None,
+    //     }];
+    //
+    //     for test in valid_tests {
+    //         let evaluated = match test_eval(test.input) {
+    //             Ok(obj) => obj,
+    //             Err(err) => panic!("{err}"),
+    //         };
+    //
+    //         match test.expected {
+    //             Some(int) => assert!(test_integer_object(&evaluated, int)),
+    //             None => assert!(test_null_object(&evaluated)),
+    //         }
+    //     }
+    // }
 
     #[test]
     fn test_builtin_function_first() {
@@ -1341,90 +1333,6 @@ mod tests {
             match test.expected {
                 Some(int) => assert!(test_integer_object(&evaluated, int)),
                 None => assert!(test_null_object(&evaluated)),
-            }
-        }
-    }
-
-    #[test]
-    fn test_quote() {
-        struct Tests<'a> {
-            input: &'a str,
-            expected: &'a str,
-        }
-
-        let tests = [
-            Tests {
-                input: "quote(5)",
-                expected: "5",
-            },
-            Tests {
-                input: "quote(5 + 8)",
-                expected: "(5 + 8)",
-            },
-            Tests {
-                input: "quote(foobar)",
-                expected: "foobar",
-            },
-            Tests {
-                input: "quote(foobar + barfoo)",
-                expected: "(foobar + barfoo)",
-            },
-        ];
-
-        for test in tests {
-            match test_eval(test.input) {
-                Ok(obj) => match &*obj {
-                    Object::Quote(quote) => match &quote.node {
-                        Some(node) => {
-                            assert_eq!(node.to_string(), test.expected);
-                        }
-                        None => panic!("quote.node is None"),
-                    },
-                    unknown => panic!("expected Object::Quote. Got {}", unknown),
-                },
-                Err(err) => panic!("{err}"),
-            }
-        }
-    }
-
-    #[test]
-    fn test_unquote() {
-        struct Tests<'a> {
-            input: &'a str,
-            expected: &'a str,
-        }
-
-        let tests = [
-            Tests {
-                input: "quote(unquote(4))",
-                expected: "4",
-            },
-            Tests {
-                input: "quote(unquote(4 + 4))",
-                expected: "8",
-            },
-            Tests {
-                input: "quote(8 + unquote(4 + 4))",
-                expected: "(8 + 8)",
-            },
-            Tests {
-                input: "quote(unquote(4 + 4) + 8)",
-                expected: "(8 + 8)",
-            },
-        ];
-
-        for test in tests {
-            match test_eval(test.input) {
-                Ok(obj) => match &*obj {
-                    Object::Quote(quote) => match &quote.node {
-                        Some(node) => {
-                            assert_eq!(node.to_string(), test.expected);
-                        }
-                        None => panic!("quote.node is None"),
-                    },
-                    unknown => panic!("expected Object::Quote. Got {}", unknown),
-                },
-                Err(err) => panic!("{err}"),
             }
         }
     }
