@@ -25,6 +25,17 @@ pub struct Definition<'a> {
     pub operand_width: &'a [u8],
 }
 
+impl TryFrom<u8> for Opcode {
+    type Error = &'static str;
+
+    fn try_from(value: u8) -> Result<Self, Self::Error> {
+        match value {
+            0 => Ok(Self::OpConstant),
+            _ => Err("Conversion of Opcode from u8 failed"),
+        }
+    }
+}
+
 pub fn make(op: Opcode, operands: &[u16]) -> Instructions {
     let definition = Definitions.get(&op);
 
@@ -50,7 +61,50 @@ pub fn make(op: Opcode, operands: &[u16]) -> Instructions {
 }
 
 pub fn pretty_print_instructions(instructions: &[u8]) -> String {
-    return "".to_string();
+    let mut out = String::new();
+    let mut i = 0;
+
+    while i < instructions.len() {
+        let opcode: Opcode = instructions[i].try_into().unwrap();
+        let definition = Definitions.get(&opcode);
+
+        match definition {
+            Some(def) => {
+                let (operands, read) = read_operands(def, &instructions[i + 1..]);
+                out += format!(
+                    "{:0width$} {}\n",
+                    i,
+                    format_instructions(def, &operands),
+                    width = 4
+                )
+                .as_str();
+                i += 1 + read;
+            }
+            None => {
+                out += format!("ERROR: Definition not found").as_str();
+                continue;
+            }
+        }
+    }
+
+    out
+}
+
+pub fn format_instructions(def: &Definition, operands: &[u16]) -> String {
+    let operand_count = def.operand_width.len();
+
+    if operand_count != operands.len() {
+        return format!(
+            "ERROR: Operand len {} does not match defined {}\n",
+            operands.len(),
+            operand_count
+        );
+    }
+
+    match operand_count {
+        1 => format!("{} {}", def.name, operands[0]),
+        _ => format!("ERROR: unhandled operand count for {}\n", def.name),
+    }
 }
 
 pub fn read_operands(def: &Definition, instructions: &[u8]) -> (Vec<u16>, usize) {
@@ -112,9 +166,7 @@ mod tests {
             make(Opcode::OpConstant, &[65535]),
         ]
         .concat();
-        let expected = "0000 OpConstant 1
-        0003 OpConstant 2
-        0006 OpConstant 65535";
+        let expected = "0000 OpConstant 1\n0003 OpConstant 2\n0006 OpConstant 65535\n";
 
         assert_eq!(pretty_print_instructions(&instructions), expected);
     }
