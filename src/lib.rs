@@ -8,6 +8,7 @@ mod object;
 mod parser;
 pub mod repl;
 mod token;
+pub mod vm;
 
 pub fn main() {
     println!("Hello! This is the Monkey programming language!");

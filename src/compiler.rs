@@ -5,14 +5,14 @@ use std::rc::Rc;
 
 pub type CompilerError = String;
 
-struct Compiler {
+pub struct Compiler {
     instructions: Instructions,
     constants: Vec<Rc<Object>>,
 }
 
-struct Bytecode<'a> {
-    instructions: &'a Instructions,
-    constants: &'a Vec<Rc<Object>>,
+pub struct Bytecode<'a> {
+    pub instructions: &'a Instructions,
+    pub constants: &'a [Rc<Object>],
 }
 
 impl Compiler {

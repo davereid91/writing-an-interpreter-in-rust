@@ -1,0 +1,151 @@
+use std::{cell::RefCell, rc::Rc};
+
+use crate::{
+    code::{read_uint_16, Instructions, Opcode},
+    compiler::Bytecode,
+    object::Object,
+};
+
+const STACK_SIZE: usize = 2048;
+
+pub type VirtualMachineError = String;
+
+pub struct VirtualMachine<'a> {
+    constants: &'a [Rc<Object>],
+    instructions: &'a Instructions,
+    stack: Vec<Rc<Object>>,
+    sp: usize,
+}
+
+impl<'a> VirtualMachine<'a> {
+    pub fn new(bytecode: &'a Bytecode) -> Rc<RefCell<Self>> {
+        let vm = VirtualMachine {
+            instructions: &bytecode.instructions,
+            constants: &bytecode.constants,
+            stack: Vec::with_capacity(STACK_SIZE),
+            sp: 0,
+        };
+
+        Rc::new(RefCell::new(vm))
+    }
+
+    pub fn run(&mut self) -> Result<(), VirtualMachineError> {
+        let mut ip = 0;
+
+        println!("{:?}", self.instructions);
+
+        while ip < self.instructions.len() {
+            let op: Opcode = self.instructions[ip].try_into()?;
+
+            match op {
+                Opcode::OpConstant => {
+                    let const_index = read_uint_16(&self.instructions[ip + 1..]);
+
+                    ip += 2;
+
+                    self.push(&self.constants[const_index as usize])?;
+                }
+            }
+
+            ip += 1;
+        }
+
+        Ok(())
+    }
+
+    pub fn stack_top(&self) -> Option<Rc<Object>> {
+        if self.sp == 0 {
+            return None;
+        }
+
+        Some(self.stack[self.sp - 1].clone())
+    }
+
+    fn push(&mut self, o: &Rc<Object>) -> Result<(), VirtualMachineError> {
+        if self.sp >= STACK_SIZE {
+            return Err("stack overflow".to_string());
+        }
+
+        self.stack.insert(self.sp, o.clone());
+        self.sp += 1;
+
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{ast::Program, compiler::Compiler, lexer::Lexer, parser::Parser};
+
+    use super::*;
+
+    enum Something {
+        Int(i64),
+    }
+
+    struct VmTestCase<'a> {
+        input: &'a str,
+        expected: Something,
+    }
+
+    #[test]
+    fn test_integer_arithmetic() {
+        let tests = [
+            VmTestCase {
+                input: "1",
+                expected: Something::Int(1),
+            },
+            VmTestCase {
+                input: "2",
+                expected: Something::Int(2),
+            },
+            VmTestCase {
+                input: "1 + 2",
+                expected: Something::Int(2),
+            }, // FIXME,
+        ];
+
+        run_vm_tests(&tests);
+    }
+
+    fn run_vm_tests(tests: &[VmTestCase]) {
+        for test in tests {
+            let program = parse(test.input);
+            let mut compiler = Compiler::new();
+
+            compiler.compile(program).expect("Compiler error");
+
+            let bytecode = compiler.bytecode();
+            let vm = VirtualMachine::new(&bytecode);
+            let mut vm = vm.borrow_mut();
+
+            vm.run().expect("VirtualMachine Run Failed");
+
+            let stack_elem = vm
+                .stack_top()
+                .expect("Did not get element off of the top of the stack");
+
+            test_expected_object(&test.expected, stack_elem);
+        }
+    }
+
+    fn test_expected_object(expected: &Something, actual: Rc<Object>) {
+        match expected {
+            Something::Int(i) => test_integer_object(*i, &actual),
+        }
+    }
+
+    fn test_integer_object(expected: i64, actual: &Object) {
+        match actual {
+            Object::Integer(int) => assert_eq!(expected, *int),
+            unknown => panic!("Object is not an Integer. Got {}", unknown),
+        }
+    }
+
+    fn parse(input: &str) -> Program {
+        let mut l = Lexer::new(input.to_string());
+        let mut p = Parser::new(&mut l);
+
+        p.parse_program()
+    }
+}
