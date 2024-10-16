@@ -1,5 +1,5 @@
-use crate::ast::Program;
-use crate::code::Instructions;
+use crate::ast::{Expression, Program, Statement};
+use crate::code::{make, Instructions, Opcode};
 use crate::object::Object;
 use std::rc::Rc;
 
@@ -23,8 +23,8 @@ impl Compiler {
         }
     }
 
-    pub fn compile(&self, program: Program) -> Result<(), CompilerError> {
-        Ok(())
+    pub fn compile(&mut self, program: Program) -> Result<(), CompilerError> {
+        self.eval_statements(program.statements)
     }
 
     pub fn bytecode(&self) -> Bytecode {
@@ -32,6 +32,74 @@ impl Compiler {
             instructions: &self.instructions,
             constants: &self.constants,
         }
+    }
+
+    fn eval_statements(&mut self, statements: Vec<Statement>) -> Result<(), CompilerError> {
+        for statement in statements {
+            self.eval_statement(statement)?;
+        }
+
+        Ok(())
+    }
+
+    fn eval_statement(&mut self, statement: Statement) -> Result<(), CompilerError> {
+        match statement {
+            Statement::Let(let_statement) => todo!(),
+            Statement::Return(return_statement) => todo!(),
+            Statement::Expression(expression_statement) => {
+                self.eval_expression(expression_statement.expression)
+            }
+            Statement::Block(block_statement) => todo!(),
+        }
+    }
+
+    fn eval_expression(&mut self, expression: Expression) -> Result<(), CompilerError> {
+        match expression {
+            Expression::Identifier(identifier) => todo!(),
+            Expression::IntegerLiteral(integer_literal) => {
+                let int = Rc::new(Object::Integer(integer_literal.value));
+                let constant = self.add_constant(int);
+                self.emit(Opcode::OpConstant, &[constant]);
+
+                Ok(())
+            }
+            Expression::Prefix(prefix_expression) => todo!(),
+            Expression::Infix(infix_expression) => {
+                let left = self.eval_expression(*infix_expression.left)?;
+                let right = self.eval_expression(*infix_expression.right)?;
+
+                Ok(())
+            }
+            Expression::Boolean(boolean_expression) => todo!(),
+            Expression::If(if_expression) => todo!(),
+            Expression::FnLiteral(fn_literal) => todo!(),
+            Expression::Call(call_expression) => todo!(),
+            Expression::String(string_expression) => todo!(),
+            Expression::ArrayLiteral(array_literal) => todo!(),
+            Expression::HashLiteral(hash_literal) => todo!(),
+            Expression::IndexExpression(index_expression) => todo!(),
+        }
+    }
+
+    fn add_constant(&mut self, obj: Rc<Object>) -> usize {
+        self.constants.push(obj);
+
+        self.constants.len() - 1
+    }
+
+    fn emit(&mut self, op: Opcode, operands: &[usize]) -> usize {
+        let ins = make(op, operands);
+        let pos = self.add_instruction(&ins);
+
+        pos
+    }
+
+    fn add_instruction(&mut self, instruction: &[u8]) -> usize {
+        let pos_new_instruction = self.instructions.len();
+
+        self.instructions.extend_from_slice(instruction);
+
+        pos_new_instruction
     }
 }
 
@@ -70,9 +138,10 @@ mod tests {
     fn run_compiler_tests(tests: &[CompilerTestCase]) {
         for test in tests {
             let program = parse(test.input);
-            let compiler = Compiler::new();
+            let mut compiler = Compiler::new();
 
-            let compiled = compiler.compile(program).expect("Compiler error");
+            compiler.compile(program).expect("Compiler error");
+
             let bytecode = compiler.bytecode();
 
             test_instructions(&test.expected_instructions, bytecode.instructions);

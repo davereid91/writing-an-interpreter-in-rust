@@ -1,4 +1,4 @@
-use std::{collections::HashMap, fmt::Display};
+use std::collections::HashMap;
 
 use byteorder::{BigEndian, ByteOrder};
 use lazy_static::lazy_static;
@@ -36,7 +36,7 @@ impl TryFrom<u8> for Opcode {
     }
 }
 
-pub fn make(op: Opcode, operands: &[u16]) -> Instructions {
+pub fn make(op: Opcode, operands: &[usize]) -> Instructions {
     let definition = Definitions.get(&op);
 
     match definition {
@@ -46,7 +46,7 @@ pub fn make(op: Opcode, operands: &[u16]) -> Instructions {
             for (o, w) in operands.iter().zip(widths) {
                 match w {
                     2 => {
-                        let bytes = o.to_be_bytes();
+                        let bytes = (*o as u16).to_be_bytes();
 
                         return vec![op as u8, bytes[0], bytes[1]];
                     }
@@ -90,7 +90,7 @@ pub fn pretty_print_instructions(instructions: &[u8]) -> String {
     out
 }
 
-pub fn format_instructions(def: &Definition, operands: &[u16]) -> String {
+pub fn format_instructions(def: &Definition, operands: &[usize]) -> String {
     let operand_count = def.operand_width.len();
 
     if operand_count != operands.len() {
@@ -107,14 +107,14 @@ pub fn format_instructions(def: &Definition, operands: &[u16]) -> String {
     }
 }
 
-pub fn read_operands(def: &Definition, instructions: &[u8]) -> (Vec<u16>, usize) {
-    let mut operands = vec![0; def.operand_width.len()];
+pub fn read_operands(def: &Definition, instructions: &[u8]) -> (Vec<usize>, usize) {
+    let mut operands: Vec<usize> = vec![0; def.operand_width.len()];
     let mut offset = 0;
 
     for (i, width) in def.operand_width.iter().enumerate() {
         match width {
             2 => {
-                operands[i] = read_uint_16(&instructions[offset..]);
+                operands[i] = read_uint_16(&instructions[offset..]) as usize;
             }
             _ => panic!("Unknown width"),
         }
@@ -137,7 +137,7 @@ mod tests {
     fn test_make() {
         struct Test<'a> {
             op: Opcode,
-            operands: &'a [u16],
+            operands: &'a [usize],
             expected: &'a [u8],
         }
 
@@ -175,7 +175,7 @@ mod tests {
     fn test_read_operands() {
         struct Test<'a> {
             op: Opcode,
-            operands: &'a [u16],
+            operands: &'a [usize],
             bytes_read: usize,
         }
 
