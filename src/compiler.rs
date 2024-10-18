@@ -68,6 +68,13 @@ impl Compiler {
                 let left = self.eval_expression(*infix_expression.left)?;
                 let right = self.eval_expression(*infix_expression.right)?;
 
+                match infix_expression.operator.as_ref() {
+                    "+" => {
+                        self.emit(Opcode::OpAdd, &[]);
+                    }
+                    unknown => return Err(format!("unknown operator {}", unknown)),
+                }
+
                 Ok(())
             }
             Expression::Boolean(boolean_expression) => todo!(),
@@ -128,6 +135,7 @@ mod tests {
             expected_instructions: [
                 make(Opcode::OpConstant, &[0]),
                 make(Opcode::OpConstant, &[1]),
+                make(Opcode::OpAdd, &[]),
             ]
             .concat(),
         }];

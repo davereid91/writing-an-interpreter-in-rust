@@ -32,8 +32,6 @@ impl<'a> VirtualMachine<'a> {
     pub fn run(&mut self) -> Result<(), VirtualMachineError> {
         let mut ip = 0;
 
-        println!("{:?}", self.instructions);
-
         while ip < self.instructions.len() {
             let op: Opcode = self.instructions[ip].try_into()?;
 
@@ -44,6 +42,19 @@ impl<'a> VirtualMachine<'a> {
                     ip += 2;
 
                     self.push(&self.constants[const_index as usize])?;
+                }
+                Opcode::OpAdd => {
+                    let right = self.pop();
+                    let left = self.pop();
+
+                    match (&*left, &*right) {
+                        (Object::Integer(int_left), Object::Integer(int_right)) => {
+                            let result = int_left + int_right;
+
+                            self.push(&Rc::new(Object::Integer(result)))?;
+                        }
+                        _ => return Err(format!("Add not supported")),
+                    }
                 }
             }
 
@@ -70,6 +81,14 @@ impl<'a> VirtualMachine<'a> {
         self.sp += 1;
 
         Ok(())
+    }
+
+    fn pop(&mut self) -> Rc<Object> {
+        let object = self.stack[self.sp - 1].clone();
+
+        self.sp -= 1;
+
+        object
     }
 }
 
@@ -101,8 +120,8 @@ mod tests {
             },
             VmTestCase {
                 input: "1 + 2",
-                expected: Something::Int(2),
-            }, // FIXME,
+                expected: Something::Int(3),
+            },
         ];
 
         run_vm_tests(&tests);

@@ -4,13 +4,22 @@ use byteorder::{BigEndian, ByteOrder};
 use lazy_static::lazy_static;
 
 lazy_static! {
-    pub static ref Definitions: HashMap<Opcode, Definition<'static>> = HashMap::from([(
-        Opcode::OpConstant,
-        Definition {
-            name: "OpConstant",
-            operand_width: &[2]
-        }
-    )]);
+    pub static ref Definitions: HashMap<Opcode, Definition<'static>> = HashMap::from([
+        (
+            Opcode::OpConstant,
+            Definition {
+                name: "OpConstant",
+                operand_width: &[2]
+            }
+        ),
+        (
+            Opcode::OpAdd,
+            Definition {
+                name: "OpAdd",
+                operand_width: &[]
+            }
+        ),
+    ]);
 }
 
 pub type Instructions = Vec<u8>;
@@ -18,6 +27,7 @@ pub type Instructions = Vec<u8>;
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Opcode {
     OpConstant,
+    OpAdd,
 }
 
 pub struct Definition<'a> {
@@ -31,6 +41,7 @@ impl TryFrom<u8> for Opcode {
     fn try_from(value: u8) -> Result<Self, Self::Error> {
         match value {
             0 => Ok(Self::OpConstant),
+            1 => Ok(Self::OpAdd),
             _ => Err("Conversion of Opcode from u8 failed"),
         }
     }
@@ -42,19 +53,20 @@ pub fn make(op: Opcode, operands: &[usize]) -> Instructions {
     match definition {
         Some(def) => {
             let widths = def.operand_width;
+            let mut instruction = vec![op as u8];
 
             for (o, w) in operands.iter().zip(widths) {
                 match w {
                     2 => {
                         let bytes = (*o as u16).to_be_bytes();
 
-                        return vec![op as u8, bytes[0], bytes[1]];
+                        instruction.extend_from_slice(&bytes);
                     }
                     _ => panic!("Unknown operand"),
                 }
             }
 
-            return vec![];
+            return instruction;
         }
         None => vec![],
     }
@@ -102,6 +114,7 @@ pub fn format_instructions(def: &Definition, operands: &[usize]) -> String {
     }
 
     match operand_count {
+        0 => def.name.to_string(),
         1 => format!("{} {}", def.name, operands[0]),
         _ => format!("ERROR: unhandled operand count for {}\n", def.name),
     }
@@ -141,11 +154,18 @@ mod tests {
             expected: &'a [u8],
         }
 
-        let tests = [Test {
-            op: Opcode::OpConstant,
-            operands: &[65534],
-            expected: &[Opcode::OpConstant as u8, 255, 254],
-        }];
+        let tests = [
+            Test {
+                op: Opcode::OpConstant,
+                operands: &[65534],
+                expected: &[Opcode::OpConstant as u8, 255, 254],
+            },
+            Test {
+                op: Opcode::OpAdd,
+                operands: &[],
+                expected: &[Opcode::OpAdd as u8],
+            },
+        ];
 
         for test in tests {
             let instruction = make(test.op, test.operands);
@@ -161,12 +181,12 @@ mod tests {
     #[test]
     fn test_instruction_string() {
         let instructions = vec![
-            make(Opcode::OpConstant, &[1]),
+            make(Opcode::OpAdd, &[]),
             make(Opcode::OpConstant, &[2]),
             make(Opcode::OpConstant, &[65535]),
         ]
         .concat();
-        let expected = "0000 OpConstant 1\n0003 OpConstant 2\n0006 OpConstant 65535\n";
+        let expected = "0000 OpAdd\n0001 OpConstant 2\n0004 OpConstant 65535\n";
 
         assert_eq!(pretty_print_instructions(&instructions), expected);
     }
@@ -201,12 +221,6 @@ mod tests {
                 }
                 None => panic!("Definition not found"),
             }
-
-            // assert_eq!(instruction.len(), test.expected.len());
-            //
-            // for (i, _) in test.expected.iter().enumerate() {
-            //     assert_eq!(instruction[i], test.expected[i]);
-            // }
         }
     }
 }
