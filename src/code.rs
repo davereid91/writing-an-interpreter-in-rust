@@ -19,6 +19,13 @@ lazy_static! {
                 operand_width: &[]
             }
         ),
+        (
+            Opcode::OpPop,
+            Definition {
+                name: "OpPop",
+                operand_width: &[]
+            }
+        ),
     ]);
 }
 
@@ -28,6 +35,7 @@ pub type Instructions = Vec<u8>;
 pub enum Opcode {
     OpConstant,
     OpAdd,
+    OpPop,
 }
 
 pub struct Definition<'a> {
@@ -42,6 +50,7 @@ impl TryFrom<u8> for Opcode {
         match value {
             0 => Ok(Self::OpConstant),
             1 => Ok(Self::OpAdd),
+            2 => Ok(Self::OpPop),
             _ => Err("Conversion of Opcode from u8 failed"),
         }
     }

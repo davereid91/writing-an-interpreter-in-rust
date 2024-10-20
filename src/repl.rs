@@ -4,7 +4,10 @@ use std::{
     rc::Rc,
 };
 
-use crate::{ast::Node, evaluator::eval, lexer::Lexer, object::Environment, parser::Parser};
+use crate::{
+    ast::Node, compiler::Compiler, evaluator::eval, lexer::Lexer, object::Environment,
+    parser::Parser, vm::VirtualMachine,
+};
 
 static PROMPT: &str = ">> ";
 const MONKEY_FACE: &str = r#"            __,__
@@ -44,11 +47,40 @@ pub fn start() {
             continue;
         }
 
-        let evaluated = eval(Node::Program(program), Rc::clone(&env));
+        // let evaluated = eval(Node::Program(program), Rc::clone(&env));
+        //
+        // match evaluated {
+        //     Ok(obj) => println!("{}", obj),
+        //     Err(err) => println!("{err}"),
+        // }
 
-        match evaluated {
-            Ok(obj) => println!("{}", obj),
-            Err(err) => println!("{err}"),
+        let mut compiler = Compiler::new();
+
+        match compiler.compile(program) {
+            Ok(_) => {
+                let machine = VirtualMachine::new(compiler.bytecode());
+                let mut machine = machine.borrow_mut();
+                let run = machine.run();
+
+                match run {
+                    Ok(_) => {
+                        let last_popped = machine.last_popped_stack_elem();
+                        println!("{last_popped}");
+                    }
+                    Err(err) => {
+                        eprintln!("Whoops! Executing bytecode failed:\n {}\n", err);
+                        print!("{}", PROMPT);
+                        let _ = stdout().flush();
+                        continue;
+                    }
+                }
+            }
+            Err(err) => {
+                eprintln!("Whoops! Compilation failed:\n {}\n", err);
+                print!("{}", PROMPT);
+                let _ = stdout().flush();
+                continue;
+            }
         }
         print!("{}", PROMPT);
         let _ = stdout().flush();
@@ -57,7 +89,7 @@ pub fn start() {
 
 fn print_parser_errors(errors: &[String]) {
     println!("{MONKEY_FACE}");
-    println!("Woops! We ran into some monkey business here!");
+    println!("Whoops! We ran into some monkey business here!");
     println!("Parser errors:");
 
     for error in errors {

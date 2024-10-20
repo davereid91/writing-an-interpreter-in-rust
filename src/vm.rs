@@ -18,7 +18,7 @@ pub struct VirtualMachine<'a> {
 }
 
 impl<'a> VirtualMachine<'a> {
-    pub fn new(bytecode: &'a Bytecode) -> Rc<RefCell<Self>> {
+    pub fn new(bytecode: Bytecode<'a>) -> Rc<RefCell<Self>> {
         let vm = VirtualMachine {
             instructions: &bytecode.instructions,
             constants: &bytecode.constants,
@@ -56,6 +56,9 @@ impl<'a> VirtualMachine<'a> {
                         _ => return Err(format!("Add not supported")),
                     }
                 }
+                Opcode::OpPop => {
+                    self.pop();
+                }
             }
 
             ip += 1;
@@ -89,6 +92,10 @@ impl<'a> VirtualMachine<'a> {
         self.sp -= 1;
 
         object
+    }
+
+    pub fn last_popped_stack_elem(&self) -> Rc<Object> {
+        self.stack[self.sp].clone()
     }
 }
 
@@ -135,14 +142,12 @@ mod tests {
             compiler.compile(program).expect("Compiler error");
 
             let bytecode = compiler.bytecode();
-            let vm = VirtualMachine::new(&bytecode);
+            let vm = VirtualMachine::new(bytecode);
             let mut vm = vm.borrow_mut();
 
             vm.run().expect("VirtualMachine Run Failed");
 
-            let stack_elem = vm
-                .stack_top()
-                .expect("Did not get element off of the top of the stack");
+            let stack_elem = vm.last_popped_stack_elem();
 
             test_expected_object(&test.expected, stack_elem);
         }

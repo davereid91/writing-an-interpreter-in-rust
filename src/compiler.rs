@@ -47,7 +47,9 @@ impl Compiler {
             Statement::Let(let_statement) => todo!(),
             Statement::Return(return_statement) => todo!(),
             Statement::Expression(expression_statement) => {
-                self.eval_expression(expression_statement.expression)
+                self.eval_expression(expression_statement.expression)?;
+                self.emit(Opcode::OpPop, &[]);
+                Ok(())
             }
             Statement::Block(block_statement) => todo!(),
         }
@@ -114,7 +116,7 @@ impl Compiler {
 mod tests {
     use crate::{
         ast::Program,
-        code::{make, Opcode},
+        code::{make, pretty_print_instructions, Opcode},
         lexer::Lexer,
         parser::Parser,
     };
@@ -129,16 +131,30 @@ mod tests {
 
     #[test]
     fn test_integer_arithmetic() {
-        let tests = [CompilerTestCase {
-            input: "1 + 2",
-            expected_constants: vec![Rc::new(Object::Integer(1)), Rc::new(Object::Integer(2))],
-            expected_instructions: [
-                make(Opcode::OpConstant, &[0]),
-                make(Opcode::OpConstant, &[1]),
-                make(Opcode::OpAdd, &[]),
-            ]
-            .concat(),
-        }];
+        let tests = [
+            CompilerTestCase {
+                input: "1 + 2",
+                expected_constants: vec![Rc::new(Object::Integer(1)), Rc::new(Object::Integer(2))],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpAdd, &[]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "1; 2",
+                expected_constants: vec![Rc::new(Object::Integer(1)), Rc::new(Object::Integer(2))],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpPop, &[]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+        ];
 
         run_compiler_tests(&tests)
     }
@@ -176,7 +192,13 @@ mod tests {
     }
 
     fn test_instructions(expected: &[u8], actual: &[u8]) {
-        assert_eq!(expected.len(), actual.len());
+        assert_eq!(
+            expected.len(),
+            actual.len(),
+            "test_instructions failed: wrong instruction length.\n -- want --\n {} -- got --\n {}",
+            pretty_print_instructions(expected),
+            pretty_print_instructions(actual)
+        );
 
         for (i, instruction) in expected.iter().enumerate() {
             assert_eq!(actual[i], *instruction);
