@@ -74,6 +74,15 @@ impl Compiler {
                     "+" => {
                         self.emit(Opcode::OpAdd, &[]);
                     }
+                    "-" => {
+                        self.emit(Opcode::OpSub, &[]);
+                    }
+                    "*" => {
+                        self.emit(Opcode::OpMul, &[]);
+                    }
+                    "/" => {
+                        self.emit(Opcode::OpDiv, &[]);
+                    }
                     unknown => return Err(format!("unknown operator {}", unknown)),
                 }
 
@@ -150,6 +159,39 @@ mod tests {
                     make(Opcode::OpConstant, &[0]),
                     make(Opcode::OpPop, &[]),
                     make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "1 - 2",
+                expected_constants: vec![Rc::new(Object::Integer(1)), Rc::new(Object::Integer(2))],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpSub, &[]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "1 * 2",
+                expected_constants: vec![Rc::new(Object::Integer(1)), Rc::new(Object::Integer(2))],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpMul, &[]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "2 / 1",
+                expected_constants: vec![Rc::new(Object::Integer(2)), Rc::new(Object::Integer(1))],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpDiv, &[]),
                     make(Opcode::OpPop, &[]),
                 ]
                 .concat(),

@@ -43,18 +43,8 @@ impl<'a> VirtualMachine<'a> {
 
                     self.push(&self.constants[const_index as usize])?;
                 }
-                Opcode::OpAdd => {
-                    let right = self.pop();
-                    let left = self.pop();
-
-                    match (&*left, &*right) {
-                        (Object::Integer(int_left), Object::Integer(int_right)) => {
-                            let result = int_left + int_right;
-
-                            self.push(&Rc::new(Object::Integer(result)))?;
-                        }
-                        _ => return Err(format!("Add not supported")),
-                    }
+                Opcode::OpAdd | Opcode::OpSub | Opcode::OpMul | Opcode::OpDiv => {
+                    self.execute_binary_operation(op)?;
                 }
                 Opcode::OpPop => {
                     self.pop();
@@ -97,6 +87,62 @@ impl<'a> VirtualMachine<'a> {
     pub fn last_popped_stack_elem(&self) -> Rc<Object> {
         self.stack[self.sp].clone()
     }
+
+    fn execute_binary_operation(&mut self, op: Opcode) -> Result<(), VirtualMachineError> {
+        let right = self.pop();
+        let left = self.pop();
+
+        match (&*left, &*right) {
+            (Object::Integer(_), Object::Integer(_)) => {
+                return self.execute_binary_integer_operation(op, &left, &right);
+            }
+            unknown => {
+                return Err(format!(
+                    "unsupported types for binary operations: {} {}",
+                    unknown.0, unknown.1
+                ))
+            }
+        }
+    }
+
+    fn execute_binary_integer_operation(
+        &mut self,
+        op: Opcode,
+        left: &Rc<Object>,
+        right: &Rc<Object>,
+    ) -> Result<(), VirtualMachineError> {
+        match (&**left, &**right) {
+            (Object::Integer(int_left), Object::Integer(int_right)) => {
+                let result;
+
+                match op {
+                    Opcode::OpAdd => {
+                        result = int_left + int_right;
+                    }
+                    Opcode::OpSub => {
+                        result = int_left - int_right;
+                    }
+                    Opcode::OpMul => {
+                        result = int_left * int_right;
+                    }
+                    Opcode::OpDiv => {
+                        result = int_left / int_right;
+                    }
+                    _ => return Err(format!("unknown integer operator: {}", op)),
+                };
+
+                self.push(&Rc::new(Object::Integer(result)))?;
+
+                Ok(())
+            }
+            unknown => {
+                return Err(format!(
+                    "unsupported types for binary operations: {} {}",
+                    unknown.0, unknown.1
+                ))
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -128,6 +174,42 @@ mod tests {
             VmTestCase {
                 input: "1 + 2",
                 expected: Something::Int(3),
+            },
+            VmTestCase {
+                input: "1 - 2",
+                expected: Something::Int(-1),
+            },
+            VmTestCase {
+                input: "1 * 2",
+                expected: Something::Int(2),
+            },
+            VmTestCase {
+                input: "4 / 2",
+                expected: Something::Int(2),
+            },
+            VmTestCase {
+                input: "50 / 2 * 2 + 10 - 5",
+                expected: Something::Int(55),
+            },
+            VmTestCase {
+                input: "5 + 5 + 5 + 5 - 10",
+                expected: Something::Int(10),
+            },
+            VmTestCase {
+                input: "2 * 2 * 2 * 2 * 2",
+                expected: Something::Int(32),
+            },
+            VmTestCase {
+                input: "5 * 2 + 10",
+                expected: Something::Int(20),
+            },
+            VmTestCase {
+                input: "5 + 2 * 10",
+                expected: Something::Int(25),
+            },
+            VmTestCase {
+                input: "5 * (2 + 10)",
+                expected: Something::Int(60),
             },
         ];
 

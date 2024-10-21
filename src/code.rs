@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::fmt::Display;
 
 use byteorder::{BigEndian, ByteOrder};
 use lazy_static::lazy_static;
@@ -20,6 +21,27 @@ lazy_static! {
             }
         ),
         (
+            Opcode::OpSub,
+            Definition {
+                name: "OpSub",
+                operand_width: &[]
+            }
+        ),
+        (
+            Opcode::OpMul,
+            Definition {
+                name: "OpMul",
+                operand_width: &[]
+            }
+        ),
+        (
+            Opcode::OpDiv,
+            Definition {
+                name: "OpDiv",
+                operand_width: &[]
+            }
+        ),
+        (
             Opcode::OpPop,
             Definition {
                 name: "OpPop",
@@ -35,12 +57,28 @@ pub type Instructions = Vec<u8>;
 pub enum Opcode {
     OpConstant,
     OpAdd,
+    OpSub,
+    OpMul,
+    OpDiv,
     OpPop,
 }
 
 pub struct Definition<'a> {
     pub name: &'a str,
     pub operand_width: &'a [u8],
+}
+
+impl Display for Opcode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Opcode::OpConstant => write!(f, "OpConstant"),
+            Opcode::OpAdd => write!(f, "OpAdd"),
+            Opcode::OpSub => write!(f, "OpSub"),
+            Opcode::OpMul => write!(f, "OpMul"),
+            Opcode::OpDiv => write!(f, "OpDiv"),
+            Opcode::OpPop => write!(f, "OpPop"),
+        }
+    }
 }
 
 impl TryFrom<u8> for Opcode {
@@ -50,7 +88,10 @@ impl TryFrom<u8> for Opcode {
         match value {
             0 => Ok(Self::OpConstant),
             1 => Ok(Self::OpAdd),
-            2 => Ok(Self::OpPop),
+            2 => Ok(Self::OpSub),
+            3 => Ok(Self::OpMul),
+            4 => Ok(Self::OpDiv),
+            5 => Ok(Self::OpPop),
             _ => Err("Conversion of Opcode from u8 failed"),
         }
     }
