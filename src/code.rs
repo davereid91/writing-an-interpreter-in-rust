@@ -48,6 +48,20 @@ lazy_static! {
                 operand_width: &[]
             }
         ),
+        (
+            Opcode::OpTrue,
+            Definition {
+                name: "OpTrue",
+                operand_width: &[]
+            }
+        ),
+        (
+            Opcode::OpFalse,
+            Definition {
+                name: "OpFalse",
+                operand_width: &[]
+            }
+        ),
     ]);
 }
 
@@ -61,6 +75,8 @@ pub enum Opcode {
     OpMul,
     OpDiv,
     OpPop,
+    OpTrue,
+    OpFalse,
 }
 
 pub struct Definition<'a> {
@@ -77,6 +93,8 @@ impl Display for Opcode {
             Opcode::OpMul => write!(f, "OpMul"),
             Opcode::OpDiv => write!(f, "OpDiv"),
             Opcode::OpPop => write!(f, "OpPop"),
+            Opcode::OpTrue => write!(f, "OpTrue"),
+            Opcode::OpFalse => write!(f, "OpFalse"),
         }
     }
 }
@@ -92,6 +110,8 @@ impl TryFrom<u8> for Opcode {
             3 => Ok(Self::OpMul),
             4 => Ok(Self::OpDiv),
             5 => Ok(Self::OpPop),
+            6 => Ok(Self::OpTrue),
+            7 => Ok(Self::OpFalse),
             _ => Err("Conversion of Opcode from u8 failed"),
         }
     }

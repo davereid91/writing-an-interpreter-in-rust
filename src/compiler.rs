@@ -88,7 +88,15 @@ impl Compiler {
 
                 Ok(())
             }
-            Expression::Boolean(boolean_expression) => todo!(),
+            Expression::Boolean(boolean_expression) => {
+                if boolean_expression.value {
+                    self.emit(Opcode::OpTrue, &[]);
+                } else {
+                    self.emit(Opcode::OpFalse, &[]);
+                }
+
+                Ok(())
+            }
             Expression::If(if_expression) => todo!(),
             Expression::FnLiteral(fn_literal) => todo!(),
             Expression::Call(call_expression) => todo!(),
@@ -201,6 +209,26 @@ mod tests {
         run_compiler_tests(&tests)
     }
 
+    #[test]
+    fn test_boolean_expression() {
+        let tests = [
+            CompilerTestCase {
+                input: "true",
+                expected_constants: vec![],
+                expected_instructions: [make(Opcode::OpTrue, &[]), make(Opcode::OpPop, &[])]
+                    .concat(),
+            },
+            CompilerTestCase {
+                input: "false",
+                expected_constants: vec![],
+                expected_instructions: [make(Opcode::OpFalse, &[]), make(Opcode::OpPop, &[])]
+                    .concat(),
+            },
+        ];
+
+        run_compiler_tests(&tests)
+    }
+
     fn run_compiler_tests(tests: &[CompilerTestCase]) {
         for test in tests {
             let program = parse(test.input);
@@ -240,6 +268,11 @@ mod tests {
             "test_instructions failed: wrong instruction length.\n -- want --\n {} -- got --\n {}",
             pretty_print_instructions(expected),
             pretty_print_instructions(actual)
+        );
+
+        assert_eq!(
+            pretty_print_instructions(expected),
+            pretty_print_instructions(actual),
         );
 
         for (i, instruction) in expected.iter().enumerate() {

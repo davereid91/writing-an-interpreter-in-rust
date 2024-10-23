@@ -17,6 +17,11 @@ pub struct VirtualMachine<'a> {
     sp: usize,
 }
 
+thread_local! {
+    pub static TRUE: Rc<Object> = Rc::new(Object::Boolean(true));
+    pub static FALSE: Rc<Object> = Rc::new(Object::Boolean(false));
+}
+
 impl<'a> VirtualMachine<'a> {
     pub fn new(bytecode: Bytecode<'a>) -> Rc<RefCell<Self>> {
         let vm = VirtualMachine {
@@ -48,6 +53,12 @@ impl<'a> VirtualMachine<'a> {
                 }
                 Opcode::OpPop => {
                     self.pop();
+                }
+                Opcode::OpTrue => {
+                    TRUE.with(|t| self.push(t))?;
+                }
+                Opcode::OpFalse => {
+                    FALSE.with(|t| self.push(t))?;
                 }
             }
 
@@ -153,6 +164,7 @@ mod tests {
 
     enum Something {
         Int(i64),
+        Boolean(bool),
     }
 
     struct VmTestCase<'a> {
@@ -216,6 +228,22 @@ mod tests {
         run_vm_tests(&tests);
     }
 
+    #[test]
+    fn test_boolean_expression() {
+        let tests = [
+            VmTestCase {
+                input: "true",
+                expected: Something::Boolean(true),
+            },
+            VmTestCase {
+                input: "false",
+                expected: Something::Boolean(false),
+            },
+        ];
+
+        run_vm_tests(&tests);
+    }
+
     fn run_vm_tests(tests: &[VmTestCase]) {
         for test in tests {
             let program = parse(test.input);
@@ -238,6 +266,7 @@ mod tests {
     fn test_expected_object(expected: &Something, actual: Rc<Object>) {
         match expected {
             Something::Int(i) => test_integer_object(*i, &actual),
+            Something::Boolean(bool) => test_boolean_object(*bool, &actual),
         }
     }
 
@@ -245,6 +274,13 @@ mod tests {
         match actual {
             Object::Integer(int) => assert_eq!(expected, *int),
             unknown => panic!("Object is not an Integer. Got {}", unknown),
+        }
+    }
+
+    fn test_boolean_object(expected: bool, actual: &Object) {
+        match actual {
+            Object::Boolean(bool) => assert_eq!(expected, *bool),
+            unknown => panic!("Object is not a Boolean. Got {}", unknown),
         }
     }
 
