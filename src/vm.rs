@@ -60,6 +60,9 @@ impl<'a> VirtualMachine<'a> {
                 Opcode::OpFalse => {
                     FALSE.with(|t| self.push(t))?;
                 }
+                Opcode::OpEqual | Opcode::OpNotEqual | Opcode::OpGreaterThan => {
+                    self.execute_comparison(op)?;
+                }
             }
 
             ip += 1;
@@ -116,6 +119,59 @@ impl<'a> VirtualMachine<'a> {
         }
     }
 
+    fn execute_comparison(&mut self, op: Opcode) -> Result<(), VirtualMachineError> {
+        let right = self.pop();
+        let left = self.pop();
+
+        match (&*left, &*right) {
+            (Object::Integer(_), Object::Integer(_)) => {
+                return self.execute_integer_comparison(op, &left, &right);
+            }
+            unknown => match op {
+                Opcode::OpEqual => {
+                    return self.push(&self.native_bool_to_boolean_object(left == right))
+                }
+                Opcode::OpNotEqual => {
+                    return self.push(&self.native_bool_to_boolean_object(left != right))
+                }
+                _ => {
+                    return Err(format!(
+                        "unsupported types for comparison: {} {}",
+                        unknown.0, unknown.1
+                    ))
+                }
+            },
+        }
+    }
+
+    fn execute_integer_comparison(
+        &mut self,
+        op: Opcode,
+        left: &Rc<Object>,
+        right: &Rc<Object>,
+    ) -> Result<(), VirtualMachineError> {
+        match (&**left, &**right) {
+            (Object::Integer(int_left), Object::Integer(int_right)) => match op {
+                Opcode::OpEqual => {
+                    return self.push(&self.native_bool_to_boolean_object(*int_right == *int_left))
+                }
+                Opcode::OpNotEqual => {
+                    return self.push(&self.native_bool_to_boolean_object(*int_right != *int_left))
+                }
+                Opcode::OpGreaterThan => {
+                    return self.push(&self.native_bool_to_boolean_object(*int_left > *int_right))
+                }
+                _ => return Err(format!("unknown operator: {}", op)),
+            },
+            unknown => {
+                return Err(format!(
+                    "unsupported types for binary interger comparison: {} {}",
+                    unknown.0, unknown.1
+                ))
+            }
+        }
+    }
+
     fn execute_binary_integer_operation(
         &mut self,
         op: Opcode,
@@ -148,10 +204,18 @@ impl<'a> VirtualMachine<'a> {
             }
             unknown => {
                 return Err(format!(
-                    "unsupported types for binary operations: {} {}",
+                    "unsupported types for binary integer operations: {} {}",
                     unknown.0, unknown.1
                 ))
             }
+        }
+    }
+
+    fn native_bool_to_boolean_object(&self, input: bool) -> Rc<Object> {
+        if input {
+            return TRUE.with(|t| t.clone());
+        } else {
+            return FALSE.with(|t| t.clone());
         }
     }
 }
@@ -222,6 +286,74 @@ mod tests {
             VmTestCase {
                 input: "5 * (2 + 10)",
                 expected: Something::Int(60),
+            },
+            VmTestCase {
+                input: "1 < 2",
+                expected: Something::Boolean(true),
+            },
+            VmTestCase {
+                input: "1 > 2",
+                expected: Something::Boolean(false),
+            },
+            VmTestCase {
+                input: "1 < 1",
+                expected: Something::Boolean(false),
+            },
+            VmTestCase {
+                input: "1 > 1",
+                expected: Something::Boolean(false),
+            },
+            VmTestCase {
+                input: "1 == 1",
+                expected: Something::Boolean(true),
+            },
+            VmTestCase {
+                input: "1 != 1",
+                expected: Something::Boolean(false),
+            },
+            VmTestCase {
+                input: "1 == 2",
+                expected: Something::Boolean(false),
+            },
+            VmTestCase {
+                input: "1 != 2",
+                expected: Something::Boolean(true),
+            },
+            VmTestCase {
+                input: "true == true",
+                expected: Something::Boolean(true),
+            },
+            VmTestCase {
+                input: "false == false",
+                expected: Something::Boolean(true),
+            },
+            VmTestCase {
+                input: "true == false",
+                expected: Something::Boolean(false),
+            },
+            VmTestCase {
+                input: "true != false",
+                expected: Something::Boolean(true),
+            },
+            VmTestCase {
+                input: "false != true",
+                expected: Something::Boolean(true),
+            },
+            VmTestCase {
+                input: "(1 < 2) == true",
+                expected: Something::Boolean(true),
+            },
+            VmTestCase {
+                input: "(1 < 2) == false",
+                expected: Something::Boolean(false),
+            },
+            VmTestCase {
+                input: "(1 > 2) == true",
+                expected: Something::Boolean(false),
+            },
+            VmTestCase {
+                input: "(1 > 2) == false",
+                expected: Something::Boolean(true),
             },
         ];
 

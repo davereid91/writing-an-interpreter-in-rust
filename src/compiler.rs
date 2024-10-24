@@ -47,7 +47,7 @@ impl Compiler {
             Statement::Let(let_statement) => todo!(),
             Statement::Return(return_statement) => todo!(),
             Statement::Expression(expression_statement) => {
-                self.eval_expression(expression_statement.expression)?;
+                self.eval_expression(&expression_statement.expression)?;
                 self.emit(Opcode::OpPop, &[]);
                 Ok(())
             }
@@ -55,7 +55,7 @@ impl Compiler {
         }
     }
 
-    fn eval_expression(&mut self, expression: Expression) -> Result<(), CompilerError> {
+    fn eval_expression(&mut self, expression: &Expression) -> Result<(), CompilerError> {
         match expression {
             Expression::Identifier(identifier) => todo!(),
             Expression::IntegerLiteral(integer_literal) => {
@@ -67,8 +67,16 @@ impl Compiler {
             }
             Expression::Prefix(prefix_expression) => todo!(),
             Expression::Infix(infix_expression) => {
-                let left = self.eval_expression(*infix_expression.left)?;
-                let right = self.eval_expression(*infix_expression.right)?;
+                if infix_expression.operator == "<" {
+                    self.eval_expression(&infix_expression.right)?;
+                    self.eval_expression(&infix_expression.left)?;
+                    self.emit(Opcode::OpGreaterThan, &[]);
+
+                    return Ok(());
+                }
+
+                self.eval_expression(&infix_expression.left)?;
+                self.eval_expression(&infix_expression.right)?;
 
                 match infix_expression.operator.as_ref() {
                     "+" => {
@@ -82,6 +90,15 @@ impl Compiler {
                     }
                     "/" => {
                         self.emit(Opcode::OpDiv, &[]);
+                    }
+                    ">" => {
+                        self.emit(Opcode::OpGreaterThan, &[]);
+                    }
+                    "==" => {
+                        self.emit(Opcode::OpEqual, &[]);
+                    }
+                    "!=" => {
+                        self.emit(Opcode::OpNotEqual, &[]);
                     }
                     unknown => return Err(format!("unknown operator {}", unknown)),
                 }
@@ -223,6 +240,78 @@ mod tests {
                 expected_constants: vec![],
                 expected_instructions: [make(Opcode::OpFalse, &[]), make(Opcode::OpPop, &[])]
                     .concat(),
+            },
+            CompilerTestCase {
+                input: "false",
+                expected_constants: vec![],
+                expected_instructions: [make(Opcode::OpFalse, &[]), make(Opcode::OpPop, &[])]
+                    .concat(),
+            },
+            CompilerTestCase {
+                input: "1 > 2",
+                expected_constants: vec![Rc::new(Object::Integer(1)), Rc::new(Object::Integer(2))],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpGreaterThan, &[]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "1 < 2",
+                expected_constants: vec![Rc::new(Object::Integer(2)), Rc::new(Object::Integer(1))],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpGreaterThan, &[]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "1 == 2",
+                expected_constants: vec![Rc::new(Object::Integer(1)), Rc::new(Object::Integer(2))],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpEqual, &[]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "1 != 2",
+                expected_constants: vec![Rc::new(Object::Integer(1)), Rc::new(Object::Integer(2))],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpNotEqual, &[]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "true == false",
+                expected_constants: vec![],
+                expected_instructions: [
+                    make(Opcode::OpTrue, &[]),
+                    make(Opcode::OpFalse, &[]),
+                    make(Opcode::OpEqual, &[]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "true != false",
+                expected_constants: vec![],
+                expected_instructions: [
+                    make(Opcode::OpTrue, &[]),
+                    make(Opcode::OpFalse, &[]),
+                    make(Opcode::OpNotEqual, &[]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
             },
         ];
 
