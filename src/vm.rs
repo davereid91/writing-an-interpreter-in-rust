@@ -63,6 +63,12 @@ impl<'a> VirtualMachine<'a> {
                 Opcode::OpEqual | Opcode::OpNotEqual | Opcode::OpGreaterThan => {
                     self.execute_comparison(op)?;
                 }
+                Opcode::OpBang => {
+                    self.execute_bang_operator()?;
+                }
+                Opcode::OpMinus => {
+                    self.execute_minus_operator()?;
+                }
             }
 
             ip += 1;
@@ -102,6 +108,35 @@ impl<'a> VirtualMachine<'a> {
         self.stack[self.sp].clone()
     }
 
+    fn execute_minus_operator(&mut self) -> Result<(), VirtualMachineError> {
+        let operand = self.pop();
+
+        match &*operand {
+            Object::Integer(val) => {
+                self.push(&Rc::new(Object::Integer(-val)))?;
+            }
+            unknown => return Err(format!("unsupported type for negation {}", unknown)),
+        };
+
+        Ok(())
+    }
+
+    fn execute_bang_operator(&mut self) -> Result<(), VirtualMachineError> {
+        let operand = self.pop();
+
+        match &*operand {
+            Object::Boolean(b) => {
+                if *b {
+                    FALSE.with(|t| self.push(t))?;
+                } else {
+                    TRUE.with(|t| self.push(t))?;
+                }
+            }
+            _ => FALSE.with(|t| self.push(t))?,
+        }
+
+        Ok(())
+    }
     fn execute_binary_operation(&mut self, op: Opcode) -> Result<(), VirtualMachineError> {
         let right = self.pop();
         let left = self.pop();
@@ -355,6 +390,22 @@ mod tests {
                 input: "(1 > 2) == false",
                 expected: Something::Boolean(true),
             },
+            VmTestCase {
+                input: "-5",
+                expected: Something::Int(-5),
+            },
+            VmTestCase {
+                input: "-10",
+                expected: Something::Int(-10),
+            },
+            VmTestCase {
+                input: "-50 + 100 + -50",
+                expected: Something::Int(0),
+            },
+            VmTestCase {
+                input: "(5 + 10 * 2 + 15 / 3) * 2 + -10",
+                expected: Something::Int(50),
+            },
         ];
 
         run_vm_tests(&tests);
@@ -370,6 +421,30 @@ mod tests {
             VmTestCase {
                 input: "false",
                 expected: Something::Boolean(false),
+            },
+            VmTestCase {
+                input: "!true",
+                expected: Something::Boolean(false),
+            },
+            VmTestCase {
+                input: "!false",
+                expected: Something::Boolean(true),
+            },
+            VmTestCase {
+                input: "!5",
+                expected: Something::Boolean(false),
+            },
+            VmTestCase {
+                input: "!!true",
+                expected: Something::Boolean(true),
+            },
+            VmTestCase {
+                input: "!!false",
+                expected: Something::Boolean(false),
+            },
+            VmTestCase {
+                input: "!!5",
+                expected: Something::Boolean(true),
             },
         ];
 

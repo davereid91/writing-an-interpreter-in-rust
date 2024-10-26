@@ -65,7 +65,21 @@ impl Compiler {
 
                 Ok(())
             }
-            Expression::Prefix(prefix_expression) => todo!(),
+            Expression::Prefix(prefix_expression) => {
+                self.eval_expression(&prefix_expression.right)?;
+
+                match prefix_expression.operator.as_ref() {
+                    "!" => {
+                        self.emit(Opcode::OpBang, &[]);
+                    }
+                    "-" => {
+                        self.emit(Opcode::OpMinus, &[]);
+                    }
+                    unknown => return Err(format!("unknown operator {}", unknown)),
+                }
+
+                Ok(())
+            }
             Expression::Infix(infix_expression) => {
                 if infix_expression.operator == "<" {
                     self.eval_expression(&infix_expression.right)?;
@@ -221,6 +235,16 @@ mod tests {
                 ]
                 .concat(),
             },
+            CompilerTestCase {
+                input: "-1",
+                expected_constants: vec![Rc::new(Object::Integer(1))],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpMinus, &[]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
         ];
 
         run_compiler_tests(&tests)
@@ -309,6 +333,16 @@ mod tests {
                     make(Opcode::OpTrue, &[]),
                     make(Opcode::OpFalse, &[]),
                     make(Opcode::OpNotEqual, &[]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "!true",
+                expected_constants: vec![],
+                expected_instructions: [
+                    make(Opcode::OpTrue, &[]),
+                    make(Opcode::OpBang, &[]),
                     make(Opcode::OpPop, &[]),
                 ]
                 .concat(),
