@@ -97,6 +97,20 @@ lazy_static! {
                 operand_width: &[]
             }
         ),
+        (
+            Opcode::OpJumpNotTruthy,
+            Definition {
+                name: "OpJumpNotTruthy",
+                operand_width: &[2]
+            }
+        ),
+        (
+            Opcode::OpJump,
+            Definition {
+                name: "OpJump",
+                operand_width: &[2]
+            }
+        ),
     ]);
 }
 
@@ -117,6 +131,8 @@ pub enum Opcode {
     OpGreaterThan,
     OpMinus,
     OpBang,
+    OpJumpNotTruthy,
+    OpJump,
 }
 
 pub struct Definition<'a> {
@@ -140,6 +156,8 @@ impl Display for Opcode {
             Opcode::OpGreaterThan => write!(f, "OpGreaterThan"),
             Opcode::OpMinus => write!(f, "OpMinus"),
             Opcode::OpBang => write!(f, "OpBang"),
+            Opcode::OpJumpNotTruthy => write!(f, "OpJumpNotTruthy"),
+            Opcode::OpJump => write!(f, "OpJump"),
         }
     }
 }
@@ -162,6 +180,8 @@ impl TryFrom<u8> for Opcode {
             10 => Ok(Self::OpGreaterThan),
             11 => Ok(Self::OpMinus),
             12 => Ok(Self::OpBang),
+            13 => Ok(Self::OpJumpNotTruthy),
+            14 => Ok(Self::OpJump),
             _ => Err("Conversion of Opcode from u8 failed"),
         }
     }

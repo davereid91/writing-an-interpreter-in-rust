@@ -1,4 +1,4 @@
-use crate::ast::{Expression, Program, Statement};
+use crate::ast::{BlockStatement, Expression, Program, Statement};
 use crate::code::{make, Instructions, Opcode};
 use crate::object::Object;
 use std::rc::Rc;
@@ -8,6 +8,8 @@ pub type CompilerError = String;
 pub struct Compiler {
     instructions: Instructions,
     constants: Vec<Rc<Object>>,
+    last_instruction: Option<EmittedInstruction>,
+    previous_instruction: Option<EmittedInstruction>,
 }
 
 pub struct Bytecode<'a> {
@@ -15,11 +17,18 @@ pub struct Bytecode<'a> {
     pub constants: &'a [Rc<Object>],
 }
 
+pub struct EmittedInstruction {
+    pub opcode: Opcode,
+    pub position: usize,
+}
+
 impl Compiler {
     pub fn new() -> Self {
         Self {
             instructions: vec![],
             constants: vec![],
+            last_instruction: None,
+            previous_instruction: None,
         }
     }
 
@@ -36,13 +45,13 @@ impl Compiler {
 
     fn eval_statements(&mut self, statements: Vec<Statement>) -> Result<(), CompilerError> {
         for statement in statements {
-            self.eval_statement(statement)?;
+            self.eval_statement(&statement)?;
         }
 
         Ok(())
     }
 
-    fn eval_statement(&mut self, statement: Statement) -> Result<(), CompilerError> {
+    fn eval_statement(&mut self, statement: &Statement) -> Result<(), CompilerError> {
         match statement {
             Statement::Let(let_statement) => todo!(),
             Statement::Return(return_statement) => todo!(),
@@ -51,8 +60,25 @@ impl Compiler {
                 self.emit(Opcode::OpPop, &[]);
                 Ok(())
             }
-            Statement::Block(block_statement) => todo!(),
+            Statement::Block(block_statement) => {
+                for statement in block_statement.statements.iter() {
+                    self.eval_statement(&statement)?;
+                }
+
+                Ok(())
+            }
         }
+    }
+
+    fn eval_block_statement(
+        &mut self,
+        block_statement: &BlockStatement,
+    ) -> Result<(), CompilerError> {
+        for statement in block_statement.statements.iter() {
+            self.eval_statement(statement)?;
+        }
+
+        Ok(())
     }
 
     fn eval_expression(&mut self, expression: &Expression) -> Result<(), CompilerError> {
@@ -128,7 +154,37 @@ impl Compiler {
 
                 Ok(())
             }
-            Expression::If(if_expression) => todo!(),
+            Expression::If(if_expression) => {
+                self.eval_expression(&if_expression.condition)?;
+                // Emit an `Opcode::OpJumpNotTruthy` with a bogus value
+                let jump_not_truthy_pos = self.emit(Opcode::OpJumpNotTruthy, &[9999]);
+                self.eval_block_statement(&if_expression.consequence)?;
+
+                if self.last_instruction_is_pop() {
+                    self.remove_last_pop();
+                }
+
+                if let Some(alternative) = &if_expression.alternative {
+                    let jump_pos = self.emit(Opcode::OpJump, &[9999]);
+
+                    let after_consequence_pos = self.instructions.len();
+                    self.change_operand(jump_not_truthy_pos, after_consequence_pos);
+
+                    self.eval_block_statement(alternative)?;
+
+                    if self.last_instruction_is_pop() {
+                        self.remove_last_pop();
+                    }
+
+                    let after_alternative_pos = self.instructions.len();
+                    self.change_operand(jump_pos, after_alternative_pos);
+                } else {
+                    let after_consequence_pos = self.instructions.len();
+                    self.change_operand(jump_not_truthy_pos, after_consequence_pos);
+                }
+
+                Ok(())
+            }
             Expression::FnLiteral(fn_literal) => todo!(),
             Expression::Call(call_expression) => todo!(),
             Expression::String(string_expression) => todo!(),
@@ -148,6 +204,8 @@ impl Compiler {
         let ins = make(op, operands);
         let pos = self.add_instruction(&ins);
 
+        self.set_last_instruction(op, pos);
+
         pos
     }
 
@@ -157,6 +215,44 @@ impl Compiler {
         self.instructions.extend_from_slice(instruction);
 
         pos_new_instruction
+    }
+
+    fn set_last_instruction(&mut self, op: Opcode, pos: usize) {
+        let previous = self.last_instruction.take();
+        let last = EmittedInstruction {
+            opcode: op,
+            position: pos,
+        };
+
+        self.previous_instruction = previous;
+        self.last_instruction = Some(last);
+    }
+
+    fn last_instruction_is_pop(&self) -> bool {
+        match &self.last_instruction {
+            Some(ins) => ins.opcode == Opcode::OpPop,
+            None => false,
+        }
+    }
+
+    fn remove_last_pop(&mut self) {
+        if let Some(ins) = &self.last_instruction {
+            self.instructions.truncate(ins.position);
+            self.last_instruction = self.previous_instruction.take();
+        }
+    }
+
+    fn replace_instruction(&mut self, pos: usize, new_instruction: &[u8]) {
+        for (i, _) in new_instruction.iter().enumerate() {
+            self.instructions[pos + i] = new_instruction[i];
+        }
+    }
+
+    fn change_operand(&mut self, op_pos: usize, operand: usize) {
+        let op: Opcode = self.instructions[op_pos].try_into().unwrap();
+        let new_instruction = make(op, &[operand]);
+
+        self.replace_instruction(op_pos, &new_instruction);
     }
 }
 
@@ -350,6 +446,57 @@ mod tests {
         ];
 
         run_compiler_tests(&tests)
+    }
+
+    #[test]
+    fn test_conditionals() {
+        let tests = [
+            CompilerTestCase {
+                input: "if (true) { 10 }; 3333;",
+                expected_constants: vec![
+                    Rc::new(Object::Integer(10)),
+                    Rc::new(Object::Integer(3333)),
+                ],
+                expected_instructions: [
+                    make(Opcode::OpTrue, &[]),
+                    make(Opcode::OpJumpNotTruthy, &[7]),
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpPop, &[]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "if (true) { 10 } else { 20 }; 3333;",
+                expected_constants: vec![
+                    Rc::new(Object::Integer(10)),
+                    Rc::new(Object::Integer(20)),
+                    Rc::new(Object::Integer(3333)),
+                ],
+                expected_instructions: [
+                    // 0000
+                    make(Opcode::OpTrue, &[]),
+                    // 0001
+                    make(Opcode::OpJumpNotTruthy, &[10]),
+                    // 0004
+                    make(Opcode::OpConstant, &[0]),
+                    // 0007
+                    make(Opcode::OpJump, &[13]),
+                    // 0010
+                    make(Opcode::OpConstant, &[1]),
+                    // 0013
+                    make(Opcode::OpPop, &[]),
+                    // 0014
+                    make(Opcode::OpConstant, &[2]),
+                    // 0017
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+        ];
+
+        run_compiler_tests(&tests);
     }
 
     fn run_compiler_tests(tests: &[CompilerTestCase]) {

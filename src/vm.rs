@@ -69,6 +69,8 @@ impl<'a> VirtualMachine<'a> {
                 Opcode::OpMinus => {
                     self.execute_minus_operator()?;
                 }
+                Opcode::OpJumpNotTruthy => todo!(),
+                Opcode::OpJump => todo!(),
             }
 
             ip += 1;
