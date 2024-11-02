@@ -69,8 +69,20 @@ impl<'a> VirtualMachine<'a> {
                 Opcode::OpMinus => {
                     self.execute_minus_operator()?;
                 }
-                Opcode::OpJumpNotTruthy => todo!(),
-                Opcode::OpJump => todo!(),
+                Opcode::OpJumpNotTruthy => {
+                    let pos = read_uint_16(&self.instructions[ip + 1..]);
+                    ip += 2;
+
+                    let condition = self.pop();
+
+                    if !self.is_truthy(&condition) {
+                        ip = (pos - 1) as usize;
+                    }
+                }
+                Opcode::OpJump => {
+                    let pos = read_uint_16(&self.instructions[ip + 1..]);
+                    ip = (pos - 1) as usize;
+                }
             }
 
             ip += 1;
@@ -104,6 +116,13 @@ impl<'a> VirtualMachine<'a> {
         self.sp -= 1;
 
         object
+    }
+
+    fn is_truthy(&self, o: &Rc<Object>) -> bool {
+        match o.as_ref() {
+            Object::Boolean(b) => *b,
+            _ => true,
+        }
     }
 
     pub fn last_popped_stack_elem(&self) -> Rc<Object> {
@@ -187,7 +206,7 @@ impl<'a> VirtualMachine<'a> {
         left: &Rc<Object>,
         right: &Rc<Object>,
     ) -> Result<(), VirtualMachineError> {
-        match (&**left, &**right) {
+        match (left.as_ref(), right.as_ref()) {
             (Object::Integer(int_left), Object::Integer(int_right)) => match op {
                 Opcode::OpEqual => {
                     return self.push(&self.native_bool_to_boolean_object(*int_right == *int_left))
@@ -263,14 +282,14 @@ mod tests {
 
     use super::*;
 
-    enum Something {
+    enum ExpectedOutput {
         Int(i64),
         Boolean(bool),
     }
 
     struct VmTestCase<'a> {
         input: &'a str,
-        expected: Something,
+        expected: ExpectedOutput,
     }
 
     #[test]
@@ -278,135 +297,135 @@ mod tests {
         let tests = [
             VmTestCase {
                 input: "1",
-                expected: Something::Int(1),
+                expected: ExpectedOutput::Int(1),
             },
             VmTestCase {
                 input: "2",
-                expected: Something::Int(2),
+                expected: ExpectedOutput::Int(2),
             },
             VmTestCase {
                 input: "1 + 2",
-                expected: Something::Int(3),
+                expected: ExpectedOutput::Int(3),
             },
             VmTestCase {
                 input: "1 - 2",
-                expected: Something::Int(-1),
+                expected: ExpectedOutput::Int(-1),
             },
             VmTestCase {
                 input: "1 * 2",
-                expected: Something::Int(2),
+                expected: ExpectedOutput::Int(2),
             },
             VmTestCase {
                 input: "4 / 2",
-                expected: Something::Int(2),
+                expected: ExpectedOutput::Int(2),
             },
             VmTestCase {
                 input: "50 / 2 * 2 + 10 - 5",
-                expected: Something::Int(55),
+                expected: ExpectedOutput::Int(55),
             },
             VmTestCase {
                 input: "5 + 5 + 5 + 5 - 10",
-                expected: Something::Int(10),
+                expected: ExpectedOutput::Int(10),
             },
             VmTestCase {
                 input: "2 * 2 * 2 * 2 * 2",
-                expected: Something::Int(32),
+                expected: ExpectedOutput::Int(32),
             },
             VmTestCase {
                 input: "5 * 2 + 10",
-                expected: Something::Int(20),
+                expected: ExpectedOutput::Int(20),
             },
             VmTestCase {
                 input: "5 + 2 * 10",
-                expected: Something::Int(25),
+                expected: ExpectedOutput::Int(25),
             },
             VmTestCase {
                 input: "5 * (2 + 10)",
-                expected: Something::Int(60),
+                expected: ExpectedOutput::Int(60),
             },
             VmTestCase {
                 input: "1 < 2",
-                expected: Something::Boolean(true),
+                expected: ExpectedOutput::Boolean(true),
             },
             VmTestCase {
                 input: "1 > 2",
-                expected: Something::Boolean(false),
+                expected: ExpectedOutput::Boolean(false),
             },
             VmTestCase {
                 input: "1 < 1",
-                expected: Something::Boolean(false),
+                expected: ExpectedOutput::Boolean(false),
             },
             VmTestCase {
                 input: "1 > 1",
-                expected: Something::Boolean(false),
+                expected: ExpectedOutput::Boolean(false),
             },
             VmTestCase {
                 input: "1 == 1",
-                expected: Something::Boolean(true),
+                expected: ExpectedOutput::Boolean(true),
             },
             VmTestCase {
                 input: "1 != 1",
-                expected: Something::Boolean(false),
+                expected: ExpectedOutput::Boolean(false),
             },
             VmTestCase {
                 input: "1 == 2",
-                expected: Something::Boolean(false),
+                expected: ExpectedOutput::Boolean(false),
             },
             VmTestCase {
                 input: "1 != 2",
-                expected: Something::Boolean(true),
+                expected: ExpectedOutput::Boolean(true),
             },
             VmTestCase {
                 input: "true == true",
-                expected: Something::Boolean(true),
+                expected: ExpectedOutput::Boolean(true),
             },
             VmTestCase {
                 input: "false == false",
-                expected: Something::Boolean(true),
+                expected: ExpectedOutput::Boolean(true),
             },
             VmTestCase {
                 input: "true == false",
-                expected: Something::Boolean(false),
+                expected: ExpectedOutput::Boolean(false),
             },
             VmTestCase {
                 input: "true != false",
-                expected: Something::Boolean(true),
+                expected: ExpectedOutput::Boolean(true),
             },
             VmTestCase {
                 input: "false != true",
-                expected: Something::Boolean(true),
+                expected: ExpectedOutput::Boolean(true),
             },
             VmTestCase {
                 input: "(1 < 2) == true",
-                expected: Something::Boolean(true),
+                expected: ExpectedOutput::Boolean(true),
             },
             VmTestCase {
                 input: "(1 < 2) == false",
-                expected: Something::Boolean(false),
+                expected: ExpectedOutput::Boolean(false),
             },
             VmTestCase {
                 input: "(1 > 2) == true",
-                expected: Something::Boolean(false),
+                expected: ExpectedOutput::Boolean(false),
             },
             VmTestCase {
                 input: "(1 > 2) == false",
-                expected: Something::Boolean(true),
+                expected: ExpectedOutput::Boolean(true),
             },
             VmTestCase {
                 input: "-5",
-                expected: Something::Int(-5),
+                expected: ExpectedOutput::Int(-5),
             },
             VmTestCase {
                 input: "-10",
-                expected: Something::Int(-10),
+                expected: ExpectedOutput::Int(-10),
             },
             VmTestCase {
                 input: "-50 + 100 + -50",
-                expected: Something::Int(0),
+                expected: ExpectedOutput::Int(0),
             },
             VmTestCase {
                 input: "(5 + 10 * 2 + 15 / 3) * 2 + -10",
-                expected: Something::Int(50),
+                expected: ExpectedOutput::Int(50),
             },
         ];
 
@@ -418,35 +437,71 @@ mod tests {
         let tests = [
             VmTestCase {
                 input: "true",
-                expected: Something::Boolean(true),
+                expected: ExpectedOutput::Boolean(true),
             },
             VmTestCase {
                 input: "false",
-                expected: Something::Boolean(false),
+                expected: ExpectedOutput::Boolean(false),
             },
             VmTestCase {
                 input: "!true",
-                expected: Something::Boolean(false),
+                expected: ExpectedOutput::Boolean(false),
             },
             VmTestCase {
                 input: "!false",
-                expected: Something::Boolean(true),
+                expected: ExpectedOutput::Boolean(true),
             },
             VmTestCase {
                 input: "!5",
-                expected: Something::Boolean(false),
+                expected: ExpectedOutput::Boolean(false),
             },
             VmTestCase {
                 input: "!!true",
-                expected: Something::Boolean(true),
+                expected: ExpectedOutput::Boolean(true),
             },
             VmTestCase {
                 input: "!!false",
-                expected: Something::Boolean(false),
+                expected: ExpectedOutput::Boolean(false),
             },
             VmTestCase {
                 input: "!!5",
-                expected: Something::Boolean(true),
+                expected: ExpectedOutput::Boolean(true),
+            },
+        ];
+
+        run_vm_tests(&tests);
+    }
+
+    #[test]
+    fn test_conditionals() {
+        let tests = [
+            VmTestCase {
+                input: "if (true) { 10 }",
+                expected: ExpectedOutput::Int(10),
+            },
+            VmTestCase {
+                input: "if (true) { 10 } else { 20 }",
+                expected: ExpectedOutput::Int(10),
+            },
+            VmTestCase {
+                input: "if (false) { 10 } else { 20 }",
+                expected: ExpectedOutput::Int(20),
+            },
+            VmTestCase {
+                input: "if (1) { 10 }",
+                expected: ExpectedOutput::Int(10),
+            },
+            VmTestCase {
+                input: "if (1 < 2) { 10 }",
+                expected: ExpectedOutput::Int(10),
+            },
+            VmTestCase {
+                input: "if (1 < 2) { 10 } else { 20 }",
+                expected: ExpectedOutput::Int(10),
+            },
+            VmTestCase {
+                input: "if (1 > 2) { 10 } else { 20 }",
+                expected: ExpectedOutput::Int(20),
             },
         ];
 
@@ -472,10 +527,10 @@ mod tests {
         }
     }
 
-    fn test_expected_object(expected: &Something, actual: Rc<Object>) {
+    fn test_expected_object(expected: &ExpectedOutput, actual: Rc<Object>) {
         match expected {
-            Something::Int(i) => test_integer_object(*i, &actual),
-            Something::Boolean(bool) => test_boolean_object(*bool, &actual),
+            ExpectedOutput::Int(i) => test_integer_object(*i, &actual),
+            ExpectedOutput::Boolean(bool) => test_boolean_object(*bool, &actual),
         }
     }
 

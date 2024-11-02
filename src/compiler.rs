@@ -517,7 +517,7 @@ mod tests {
         assert_eq!(expected.len(), actual.len());
 
         for (i, constant) in expected.iter().enumerate() {
-            match &**constant {
+            match constant.as_ref() {
                 Object::Integer(int) => test_integer_object(*int, &actual[i]),
                 _ => (),
             }
