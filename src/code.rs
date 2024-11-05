@@ -111,12 +111,19 @@ lazy_static! {
                 operand_width: &[2]
             }
         ),
+        (
+            Opcode::OpNull,
+            Definition {
+                name: "OpNull",
+                operand_width: &[]
+            }
+        ),
     ]);
 }
 
 pub type Instructions = Vec<u8>;
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Opcode {
     OpConstant,
     OpAdd,
@@ -133,6 +140,7 @@ pub enum Opcode {
     OpBang,
     OpJumpNotTruthy,
     OpJump,
+    OpNull,
 }
 
 pub struct Definition<'a> {
@@ -158,6 +166,7 @@ impl Display for Opcode {
             Opcode::OpBang => write!(f, "OpBang"),
             Opcode::OpJumpNotTruthy => write!(f, "OpJumpNotTruthy"),
             Opcode::OpJump => write!(f, "OpJump"),
+            Opcode::OpNull => write!(f, "OpNull"),
         }
     }
 }
@@ -182,6 +191,7 @@ impl TryFrom<u8> for Opcode {
             12 => Ok(Self::OpBang),
             13 => Ok(Self::OpJumpNotTruthy),
             14 => Ok(Self::OpJump),
+            15 => Ok(Self::OpNull),
             _ => Err("Conversion of Opcode from u8 failed"),
         }
     }

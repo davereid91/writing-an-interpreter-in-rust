@@ -164,24 +164,23 @@ impl Compiler {
                     self.remove_last_pop();
                 }
 
+                let jump_pos = self.emit(Opcode::OpJump, &[9999]);
+
+                let after_consequence_pos = self.instructions.len();
+                self.change_operand(jump_not_truthy_pos, after_consequence_pos);
+
                 if let Some(alternative) = &if_expression.alternative {
-                    let jump_pos = self.emit(Opcode::OpJump, &[9999]);
-
-                    let after_consequence_pos = self.instructions.len();
-                    self.change_operand(jump_not_truthy_pos, after_consequence_pos);
-
                     self.eval_block_statement(alternative)?;
 
                     if self.last_instruction_is_pop() {
                         self.remove_last_pop();
                     }
-
-                    let after_alternative_pos = self.instructions.len();
-                    self.change_operand(jump_pos, after_alternative_pos);
                 } else {
-                    let after_consequence_pos = self.instructions.len();
-                    self.change_operand(jump_not_truthy_pos, after_consequence_pos);
+                    self.emit(Opcode::OpNull, &[]);
                 }
+
+                let after_alternative_pos = self.instructions.len();
+                self.change_operand(jump_pos, after_alternative_pos);
 
                 Ok(())
             }
@@ -459,8 +458,10 @@ mod tests {
                 ],
                 expected_instructions: [
                     make(Opcode::OpTrue, &[]),
-                    make(Opcode::OpJumpNotTruthy, &[7]),
+                    make(Opcode::OpJumpNotTruthy, &[10]),
                     make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpJump, &[11]),
+                    make(Opcode::OpNull, &[]),
                     make(Opcode::OpPop, &[]),
                     make(Opcode::OpConstant, &[1]),
                     make(Opcode::OpPop, &[]),

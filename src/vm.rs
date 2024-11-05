@@ -20,6 +20,7 @@ pub struct VirtualMachine<'a> {
 thread_local! {
     pub static TRUE: Rc<Object> = Rc::new(Object::Boolean(true));
     pub static FALSE: Rc<Object> = Rc::new(Object::Boolean(false));
+    pub static NULL: Rc<Object> = Rc::new(Object::Null);
 }
 
 impl<'a> VirtualMachine<'a> {
@@ -83,6 +84,9 @@ impl<'a> VirtualMachine<'a> {
                     let pos = read_uint_16(&self.instructions[ip + 1..]);
                     ip = (pos - 1) as usize;
                 }
+                Opcode::OpNull => {
+                    NULL.with(|t| self.push(t))?;
+                }
             }
 
             ip += 1;
@@ -121,6 +125,7 @@ impl<'a> VirtualMachine<'a> {
     fn is_truthy(&self, o: &Rc<Object>) -> bool {
         match o.as_ref() {
             Object::Boolean(b) => *b,
+            Object::Null => false,
             _ => true,
         }
     }
@@ -152,6 +157,9 @@ impl<'a> VirtualMachine<'a> {
                 } else {
                     TRUE.with(|t| self.push(t))?;
                 }
+            }
+            Object::Null => {
+                TRUE.with(|t| self.push(t))?;
             }
             _ => FALSE.with(|t| self.push(t))?,
         }
@@ -285,6 +293,7 @@ mod tests {
     enum ExpectedOutput {
         Int(i64),
         Boolean(bool),
+        Null,
     }
 
     struct VmTestCase<'a> {
@@ -467,6 +476,10 @@ mod tests {
                 input: "!!5",
                 expected: ExpectedOutput::Boolean(true),
             },
+            VmTestCase {
+                input: "!(if (false) { 5; })",
+                expected: ExpectedOutput::Boolean(true),
+            },
         ];
 
         run_vm_tests(&tests);
@@ -503,6 +516,18 @@ mod tests {
                 input: "if (1 > 2) { 10 } else { 20 }",
                 expected: ExpectedOutput::Int(20),
             },
+            VmTestCase {
+                input: "if (1 > 2) { 10 }",
+                expected: ExpectedOutput::Null,
+            },
+            VmTestCase {
+                input: "if (false) { 10 }",
+                expected: ExpectedOutput::Null,
+            },
+            VmTestCase {
+                input: "if ((if (false) { 10 })) { 10 } else { 20 }",
+                expected: ExpectedOutput::Int(20),
+            },
         ];
 
         run_vm_tests(&tests);
@@ -531,6 +556,7 @@ mod tests {
         match expected {
             ExpectedOutput::Int(i) => test_integer_object(*i, &actual),
             ExpectedOutput::Boolean(bool) => test_boolean_object(*bool, &actual),
+            ExpectedOutput::Null => test_null_object(&actual),
         }
     }
 
@@ -545,6 +571,13 @@ mod tests {
         match actual {
             Object::Boolean(bool) => assert_eq!(expected, *bool),
             unknown => panic!("Object is not a Boolean. Got {}", unknown),
+        }
+    }
+
+    fn test_null_object(actual: &Object) {
+        match actual {
+            Object::Null => assert!(true),
+            unknown => panic!("Object is not Null. Got {}", unknown),
         }
     }
 
