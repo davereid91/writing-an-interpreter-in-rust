@@ -53,7 +53,10 @@ impl Compiler {
 
     fn eval_statement(&mut self, statement: &Statement) -> Result<(), CompilerError> {
         match statement {
-            Statement::Let(let_statement) => todo!(),
+            Statement::Let(let_statement) => {
+                self.eval_expression(&let_statement.value)?;
+                Ok(())
+            }
             Statement::Return(return_statement) => todo!(),
             Statement::Expression(expression_statement) => {
                 self.eval_expression(&expression_statement.expression)?;
@@ -491,6 +494,50 @@ mod tests {
                     // 0014
                     make(Opcode::OpConstant, &[2]),
                     // 0017
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+        ];
+
+        run_compiler_tests(&tests);
+    }
+
+    #[test]
+    fn test_global_let_statement() {
+        let tests = [
+            CompilerTestCase {
+                input: "let one = 1; let two = 2;",
+                expected_constants: vec![Rc::new(Object::Integer(1)), Rc::new(Object::Integer(2))],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpSetGlobal, &[0]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpSetGlobal, &[1]),
+                    make(Opcode::OpConstant, &[1]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "let one = 1; one;",
+                expected_constants: vec![Rc::new(Object::Integer(1))],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpSetGlobal, &[0]),
+                    make(Opcode::OpGetGlobal, &[0]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "let one = 1; let two = one; two;",
+                expected_constants: vec![Rc::new(Object::Integer(1))],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpSetGlobal, &[0]),
+                    make(Opcode::OpGetGlobal, &[0]),
+                    make(Opcode::OpSetGlobal, &[1]),
+                    make(Opcode::OpGetGlobal, &[1]),
                     make(Opcode::OpPop, &[]),
                 ]
                 .concat(),

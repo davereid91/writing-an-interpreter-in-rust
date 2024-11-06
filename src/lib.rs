@@ -7,6 +7,7 @@ mod lexer;
 mod object;
 mod parser;
 pub mod repl;
+pub mod symbol_table;
 mod token;
 pub mod vm;
 

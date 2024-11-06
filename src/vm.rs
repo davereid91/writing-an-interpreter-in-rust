@@ -87,6 +87,7 @@ impl<'a> VirtualMachine<'a> {
                 Opcode::OpNull => {
                     NULL.with(|t| self.push(t))?;
                 }
+                Opcode::OpGetGlobal | Opcode::OpSetGlobal => todo!(),
             }
 
             ip += 1;

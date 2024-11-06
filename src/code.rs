@@ -118,6 +118,20 @@ lazy_static! {
                 operand_width: &[]
             }
         ),
+        (
+            Opcode::OpGetGlobal,
+            Definition {
+                name: "OpGetGlobal",
+                operand_width: &[2]
+            }
+        ),
+        (
+            Opcode::OpSetGlobal,
+            Definition {
+                name: "OpSetGlobal",
+                operand_width: &[2]
+            }
+        ),
     ]);
 }
 
@@ -141,6 +155,8 @@ pub enum Opcode {
     OpJumpNotTruthy,
     OpJump,
     OpNull,
+    OpGetGlobal,
+    OpSetGlobal,
 }
 
 pub struct Definition<'a> {
@@ -167,6 +183,8 @@ impl Display for Opcode {
             Opcode::OpJumpNotTruthy => write!(f, "OpJumpNotTruthy"),
             Opcode::OpJump => write!(f, "OpJump"),
             Opcode::OpNull => write!(f, "OpNull"),
+            Opcode::OpGetGlobal => write!(f, "OpGetGlobal"),
+            Opcode::OpSetGlobal => write!(f, "OpSetGLobal"),
         }
     }
 }
@@ -192,6 +210,8 @@ impl TryFrom<u8> for Opcode {
             13 => Ok(Self::OpJumpNotTruthy),
             14 => Ok(Self::OpJump),
             15 => Ok(Self::OpNull),
+            16 => Ok(Self::OpGetGlobal),
+            17 => Ok(Self::OpSetGlobal),
             _ => Err("Conversion of Opcode from u8 failed"),
         }
     }
