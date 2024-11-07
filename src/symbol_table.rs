@@ -31,7 +31,7 @@ impl SymbolTable {
             index: self.num_definitions,
             scope: Scope::Global,
         };
-        self.store.insert(name.to_string(), symbol.clone());
+        self.store.insert(name.to_string(), symbol);
         self.num_definitions += 1;
 
         &self.store[name]
