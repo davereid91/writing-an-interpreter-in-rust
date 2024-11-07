@@ -25,7 +25,7 @@ impl SymbolTable {
         }
     }
 
-    fn define(&mut self, name: &str) -> Symbol {
+    fn define(&mut self, name: &str) -> &Symbol {
         let symbol = Symbol {
             name: name.to_string(),
             index: self.num_definitions,
@@ -33,7 +33,8 @@ impl SymbolTable {
         };
         self.store.insert(name.to_string(), symbol.clone());
         self.num_definitions += 1;
-        symbol
+
+        &self.store[name]
     }
 
     fn resolve(&mut self, name: &str) -> Option<&Symbol> {
@@ -69,12 +70,10 @@ mod tests {
         let mut global = SymbolTable::new();
 
         let a = global.define("a");
-        let expected_a = expected.get("a").unwrap().clone();
-        assert_eq!(a, expected_a);
+        assert_eq!(a, &expected["a"]);
 
         let b = global.define("b");
-        let expected_b = expected.get("b").unwrap().clone();
-        assert_eq!(b, expected_b);
+        assert_eq!(b, &expected["b"]);
     }
 
     #[test]
