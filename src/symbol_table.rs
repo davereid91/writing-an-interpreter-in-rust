@@ -6,26 +6,26 @@ enum Scope {
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
-struct Symbol {
+pub struct Symbol {
     name: String,
     scope: Scope,
-    index: usize,
+    pub index: usize,
 }
 
-struct SymbolTable {
+pub struct SymbolTable {
     store: HashMap<String, Symbol>,
     num_definitions: usize,
 }
 
 impl SymbolTable {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             store: HashMap::new(),
             num_definitions: 0,
         }
     }
 
-    fn define(&mut self, name: &str) -> &Symbol {
+    pub fn define(&mut self, name: &str) -> &Symbol {
         let symbol = Symbol {
             name: name.to_string(),
             index: self.num_definitions,
@@ -37,7 +37,7 @@ impl SymbolTable {
         &self.store[name]
     }
 
-    fn resolve(&mut self, name: &str) -> Option<&Symbol> {
+    pub fn resolve(&mut self, name: &str) -> Option<&Symbol> {
         self.store.get(name)
     }
 }

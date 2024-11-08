@@ -1,6 +1,7 @@
 use crate::ast::{BlockStatement, Expression, Program, Statement};
 use crate::code::{make, Instructions, Opcode};
 use crate::object::Object;
+use crate::symbol_table::SymbolTable;
 use std::rc::Rc;
 
 pub type CompilerError = String;
@@ -10,6 +11,7 @@ pub struct Compiler {
     constants: Vec<Rc<Object>>,
     last_instruction: Option<EmittedInstruction>,
     previous_instruction: Option<EmittedInstruction>,
+    symbol_table: SymbolTable,
 }
 
 pub struct Bytecode<'a> {
@@ -29,6 +31,7 @@ impl Compiler {
             constants: vec![],
             last_instruction: None,
             previous_instruction: None,
+            symbol_table: SymbolTable::new(),
         }
     }
 
@@ -55,6 +58,12 @@ impl Compiler {
         match statement {
             Statement::Let(let_statement) => {
                 self.eval_expression(&let_statement.value)?;
+
+                let symbol = self.symbol_table.define(&let_statement.name.value);
+                let index = symbol.index;
+
+                self.emit(Opcode::OpSetGlobal, &[index]);
+
                 Ok(())
             }
             Statement::Return(return_statement) => todo!(),
@@ -86,7 +95,17 @@ impl Compiler {
 
     fn eval_expression(&mut self, expression: &Expression) -> Result<(), CompilerError> {
         match expression {
-            Expression::Identifier(identifier) => todo!(),
+            Expression::Identifier(identifier) => {
+                match self.symbol_table.resolve(&identifier.value) {
+                    Some(symbol) => {
+                        let index = symbol.index;
+                        self.emit(Opcode::OpGetGlobal, &[index]);
+
+                        Ok(())
+                    }
+                    None => Err(format!("undefined variable {}", identifier.value)),
+                }
+            }
             Expression::IntegerLiteral(integer_literal) => {
                 let int = Rc::new(Object::Integer(integer_literal.value));
                 let constant = self.add_constant(int);
@@ -514,7 +533,6 @@ mod tests {
                     make(Opcode::OpSetGlobal, &[0]),
                     make(Opcode::OpConstant, &[1]),
                     make(Opcode::OpSetGlobal, &[1]),
-                    make(Opcode::OpConstant, &[1]),
                 ]
                 .concat(),
             },
