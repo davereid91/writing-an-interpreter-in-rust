@@ -6,12 +6,12 @@ use std::rc::Rc;
 
 pub type CompilerError = String;
 
-pub struct Compiler {
+pub struct Compiler<'a> {
     instructions: Instructions,
-    constants: Vec<Rc<Object>>,
+    constants: &'a mut Vec<Rc<Object>>,
     last_instruction: Option<EmittedInstruction>,
     previous_instruction: Option<EmittedInstruction>,
-    symbol_table: SymbolTable,
+    symbol_table: &'a mut SymbolTable,
 }
 
 pub struct Bytecode<'a> {
@@ -24,14 +24,14 @@ pub struct EmittedInstruction {
     pub position: usize,
 }
 
-impl Compiler {
-    pub fn new() -> Self {
+impl<'a> Compiler<'a> {
+    pub fn new(s: &'a mut SymbolTable, constants: &'a mut Vec<Rc<Object>>) -> Self {
         Self {
             instructions: vec![],
-            constants: vec![],
+            constants,
             last_instruction: None,
             previous_instruction: None,
-            symbol_table: SymbolTable::new(),
+            symbol_table: s,
         }
     }
 
@@ -568,7 +568,9 @@ mod tests {
     fn run_compiler_tests(tests: &[CompilerTestCase]) {
         for test in tests {
             let program = parse(test.input);
-            let mut compiler = Compiler::new();
+            let mut symbol_table = SymbolTable::new();
+            let mut constants = Vec::new();
+            let mut compiler = Compiler::new(&mut symbol_table, &mut constants);
 
             compiler.compile(program).expect("Compiler error");
 

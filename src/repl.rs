@@ -5,8 +5,14 @@ use std::{
 };
 
 use crate::{
-    ast::Node, compiler::Compiler, evaluator::eval, lexer::Lexer, object::Environment,
-    parser::Parser, vm::VirtualMachine,
+    ast::Node,
+    compiler::Compiler,
+    evaluator::eval,
+    lexer::Lexer,
+    object::Environment,
+    parser::Parser,
+    symbol_table::SymbolTable,
+    vm::{VirtualMachine, GLOBALS_SIZE},
 };
 
 static PROMPT: &str = ">> ";
@@ -26,6 +32,9 @@ const MONKEY_FACE: &str = r#"            __,__
 pub fn start() {
     let stdin = io::stdin();
     let env = Rc::new(RefCell::new(Environment::new()));
+    let mut constants = Vec::new();
+    let mut globals = Vec::with_capacity(GLOBALS_SIZE);
+    let mut symbol_table = SymbolTable::new();
 
     print!("{}", PROMPT);
 
@@ -54,11 +63,11 @@ pub fn start() {
         //     Err(err) => println!("{err}"),
         // }
 
-        let mut compiler = Compiler::new();
+        let mut compiler = Compiler::new(&mut symbol_table, &mut constants);
 
         match compiler.compile(program) {
             Ok(_) => {
-                let machine = VirtualMachine::new(compiler.bytecode());
+                let machine = VirtualMachine::new(compiler.bytecode(), &mut globals);
                 let mut machine = machine.borrow_mut();
                 let run = machine.run();
 

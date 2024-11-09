@@ -7,6 +7,7 @@ use crate::{
 };
 
 const STACK_SIZE: usize = 2048;
+pub const GLOBALS_SIZE: usize = 65536;
 
 pub type VirtualMachineError = String;
 
@@ -15,6 +16,7 @@ pub struct VirtualMachine<'a> {
     instructions: &'a Instructions,
     stack: Vec<Rc<Object>>,
     sp: usize,
+    globals: &'a mut Vec<Rc<Object>>,
 }
 
 thread_local! {
@@ -24,12 +26,13 @@ thread_local! {
 }
 
 impl<'a> VirtualMachine<'a> {
-    pub fn new(bytecode: Bytecode<'a>) -> Rc<RefCell<Self>> {
+    pub fn new(bytecode: Bytecode<'a>, globals: &'a mut Vec<Rc<Object>>) -> Rc<RefCell<Self>> {
         let vm = VirtualMachine {
             instructions: &bytecode.instructions,
             constants: &bytecode.constants,
             stack: Vec::with_capacity(STACK_SIZE),
             sp: 0,
+            globals,
         };
 
         Rc::new(RefCell::new(vm))
@@ -87,7 +90,24 @@ impl<'a> VirtualMachine<'a> {
                 Opcode::OpNull => {
                     NULL.with(|t| self.push(t))?;
                 }
-                Opcode::OpGetGlobal | Opcode::OpSetGlobal => todo!(),
+                Opcode::OpSetGlobal => {
+                    let global_index = read_uint_16(&self.instructions[ip + 1..]);
+
+                    ip += 2;
+
+                    let obj = self.pop();
+
+                    self.globals.insert(global_index as usize, obj);
+                }
+                Opcode::OpGetGlobal => {
+                    let global_index = read_uint_16(&self.instructions[ip + 1..]);
+
+                    ip += 2;
+
+                    let global = &self.globals[global_index as usize].clone();
+
+                    self.push(global)?;
+                }
             }
 
             ip += 1;
@@ -287,7 +307,9 @@ impl<'a> VirtualMachine<'a> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{ast::Program, compiler::Compiler, lexer::Lexer, parser::Parser};
+    use crate::{
+        ast::Program, compiler::Compiler, lexer::Lexer, parser::Parser, symbol_table::SymbolTable,
+    };
 
     use super::*;
 
@@ -534,15 +556,38 @@ mod tests {
         run_vm_tests(&tests);
     }
 
+    #[test]
+    fn test_global_let_statements() {
+        let tests = [
+            VmTestCase {
+                input: "let one = 1; one",
+                expected: ExpectedOutput::Int(1),
+            },
+            VmTestCase {
+                input: "let one = 1; let two = 2; one + two",
+                expected: ExpectedOutput::Int(3),
+            },
+            VmTestCase {
+                input: "let one = 1; let two = one + one; one + two",
+                expected: ExpectedOutput::Int(3),
+            },
+        ];
+
+        run_vm_tests(&tests);
+    }
+
     fn run_vm_tests(tests: &[VmTestCase]) {
         for test in tests {
             let program = parse(test.input);
-            let mut compiler = Compiler::new();
+            let mut symbol_table = SymbolTable::new();
+            let mut constants = Vec::new();
+            let mut compiler = Compiler::new(&mut symbol_table, &mut constants);
 
             compiler.compile(program).expect("Compiler error");
 
             let bytecode = compiler.bytecode();
-            let vm = VirtualMachine::new(bytecode);
+            let mut globals = Vec::new();
+            let vm = VirtualMachine::new(bytecode, &mut globals);
             let mut vm = vm.borrow_mut();
 
             vm.run().expect("VirtualMachine Run Failed");
