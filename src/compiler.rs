@@ -208,7 +208,14 @@ impl<'a> Compiler<'a> {
             }
             Expression::FnLiteral(fn_literal) => todo!(),
             Expression::Call(call_expression) => todo!(),
-            Expression::String(string_expression) => todo!(),
+            Expression::String(string_expression) => {
+                let obj = Rc::new(Object::String(string_expression.value.clone()));
+                let constant = self.add_constant(obj);
+
+                self.emit(Opcode::OpConstant, &[constant]);
+
+                Ok(())
+            }
             Expression::ArrayLiteral(array_literal) => todo!(),
             Expression::HashLiteral(hash_literal) => todo!(),
             Expression::IndexExpression(index_expression) => todo!(),
@@ -565,6 +572,34 @@ mod tests {
         run_compiler_tests(&tests);
     }
 
+    #[test]
+    fn test_string_expressions() {
+        let tests = [
+            CompilerTestCase {
+                input: r#""monkey""#,
+                expected_constants: vec![Rc::new(Object::String("monkey".to_string()))],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: r#""mon" + "key""#,
+                expected_constants: vec![Rc::new(Object::String("mon".to_string())),Rc::new(Object::String("key".to_string()))],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpAdd, &[]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+        ];
+
+        run_compiler_tests(&tests);
+    }
+
     fn run_compiler_tests(tests: &[CompilerTestCase]) {
         for test in tests {
             let program = parse(test.input);
@@ -587,6 +622,7 @@ mod tests {
         for (i, constant) in expected.iter().enumerate() {
             match constant.as_ref() {
                 Object::Integer(int) => test_integer_object(*int, &actual[i]),
+                Object::String(string) => test_string_object(string, &actual[i]),
                 _ => (),
             }
         }
@@ -596,6 +632,13 @@ mod tests {
         match actual {
             Object::Integer(int) => assert_eq!(expected, *int),
             unknown => panic!("Object is not an Integer. Got {}", unknown),
+        }
+    }
+
+    fn test_string_object(expected: &str, actual: &Object) {
+        match actual {
+            Object::String(string) => assert_eq!(expected, string),
+            unknown => panic!("Object is not an String. Got {}", unknown),
         }
     }
 

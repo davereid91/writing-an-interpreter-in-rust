@@ -195,6 +195,9 @@ impl<'a> VirtualMachine<'a> {
             (Object::Integer(_), Object::Integer(_)) => {
                 return self.execute_binary_integer_operation(op, &left, &right);
             }
+            (Object::String(_), Object::String(_)) => {
+                return self.execute_binary_string_operation(op, &left, &right);
+            }
             unknown => {
                 return Err(format!(
                     "unsupported types for binary operations: {} {}",
@@ -296,6 +299,36 @@ impl<'a> VirtualMachine<'a> {
         }
     }
 
+    fn execute_binary_string_operation(
+        &mut self,
+        op: Opcode,
+        left: &Rc<Object>,
+        right: &Rc<Object>,
+    ) -> Result<(), VirtualMachineError> {
+        match (&**left, &**right) {
+            (Object::String(str_left), Object::String(str_right)) => {
+                let result;
+
+                match op {
+                    Opcode::OpAdd => {
+                        result = format!("{}{}", str_left, str_right);
+                    }
+                    _ => return Err(format!("unknown integer operator: {}", op)),
+                };
+
+                self.push(&Rc::new(Object::String(result)))?;
+
+                Ok(())
+            }
+            unknown => {
+                return Err(format!(
+                    "unsupported types for binary integer operations: {} {}",
+                    unknown.0, unknown.1
+                ))
+            }
+        }
+    }
+
     fn native_bool_to_boolean_object(&self, input: bool) -> Rc<Object> {
         if input {
             return TRUE.with(|t| t.clone());
@@ -316,6 +349,7 @@ mod tests {
     enum ExpectedOutput {
         Int(i64),
         Boolean(bool),
+        String(String),
         Null,
     }
 
@@ -576,6 +610,26 @@ mod tests {
         run_vm_tests(&tests);
     }
 
+    #[test]
+    fn test_string_expression() {
+        let tests = [
+            VmTestCase {
+                input: r#""monkey""#,
+                expected: ExpectedOutput::String("monkey".to_string()),
+            },
+            VmTestCase {
+                input: r#""mon" + "key""#,
+                expected: ExpectedOutput::String("monkey".to_string()),
+            },
+            VmTestCase {
+                input: r#""mon" + "key" + "banana""#,
+                expected: ExpectedOutput::String("monkeybanana".to_string()),
+            },
+        ];
+
+        run_vm_tests(&tests);
+    }
+
     fn run_vm_tests(tests: &[VmTestCase]) {
         for test in tests {
             let program = parse(test.input);
@@ -602,7 +656,15 @@ mod tests {
         match expected {
             ExpectedOutput::Int(i) => test_integer_object(*i, &actual),
             ExpectedOutput::Boolean(bool) => test_boolean_object(*bool, &actual),
+            ExpectedOutput::String(string) => test_string_object(string, &actual),
             ExpectedOutput::Null => test_null_object(&actual),
+        }
+    }
+
+    fn test_string_object(expected: &str, actual: &Object) {
+        match actual {
+            Object::String(string) => assert_eq!(expected, string),
+            unknown => panic!("Object is not an String. Got {}", unknown),
         }
     }
 
