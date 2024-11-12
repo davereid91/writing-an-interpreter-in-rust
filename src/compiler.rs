@@ -578,15 +578,15 @@ mod tests {
             CompilerTestCase {
                 input: r#""monkey""#,
                 expected_constants: vec![Rc::new(Object::String("monkey".to_string()))],
-                expected_instructions: [
-                    make(Opcode::OpConstant, &[0]),
-                    make(Opcode::OpPop, &[]),
-                ]
-                .concat(),
+                expected_instructions: [make(Opcode::OpConstant, &[0]), make(Opcode::OpPop, &[])]
+                    .concat(),
             },
             CompilerTestCase {
                 input: r#""mon" + "key""#,
-                expected_constants: vec![Rc::new(Object::String("mon".to_string())),Rc::new(Object::String("key".to_string()))],
+                expected_constants: vec![
+                    Rc::new(Object::String("mon".to_string())),
+                    Rc::new(Object::String("key".to_string())),
+                ],
                 expected_instructions: [
                     make(Opcode::OpConstant, &[0]),
                     make(Opcode::OpConstant, &[1]),
