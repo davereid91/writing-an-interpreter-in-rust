@@ -92,7 +92,6 @@ impl<'a> VirtualMachine<'a> {
                 }
                 Opcode::OpSetGlobal => {
                     let global_index = read_uint_16(&self.instructions[ip + 1..]);
-
                     ip += 2;
 
                     let obj = self.pop();
@@ -101,12 +100,20 @@ impl<'a> VirtualMachine<'a> {
                 }
                 Opcode::OpGetGlobal => {
                     let global_index = read_uint_16(&self.instructions[ip + 1..]);
-
                     ip += 2;
 
                     let global = &self.globals[global_index as usize].clone();
 
                     self.push(global)?;
+                }
+                Opcode::OpArray => {
+                    let num_elements = read_uint_16(&self.instructions[ip + 1..]);
+                    ip += 2;
+
+                    let array = self.build_array(self.sp - num_elements as usize, self.sp);
+                    self.sp = self.sp - num_elements as usize;
+
+                    self.push(&array)?;
                 }
             }
 
@@ -336,6 +343,16 @@ impl<'a> VirtualMachine<'a> {
             return FALSE.with(|t| t.clone());
         }
     }
+
+    fn build_array(&self, start_index: usize, end_index: usize) -> Rc<Object> {
+        let mut elements = Vec::with_capacity(end_index - start_index);
+
+        for i in start_index..end_index {
+            elements.insert(i, self.stack[i].clone())
+        }
+
+        Rc::new(Object::Array(elements))
+    }
 }
 
 #[cfg(test)]
@@ -346,10 +363,15 @@ mod tests {
 
     use super::*;
 
+    enum ArrayOutput {
+        Int(Vec<i64>),
+    }
+
     enum ExpectedOutput {
         Int(i64),
         Boolean(bool),
         String(String),
+        Array(ArrayOutput),
         Null,
     }
 
@@ -630,6 +652,26 @@ mod tests {
         run_vm_tests(&tests);
     }
 
+    #[test]
+    fn test_array_literals() {
+        let tests = [
+            VmTestCase {
+                input: "[]",
+                expected: ExpectedOutput::Array(ArrayOutput::Int(vec![])),
+            },
+            VmTestCase {
+                input: "[1, 2, 3]",
+                expected: ExpectedOutput::Array(ArrayOutput::Int(vec![1, 2, 3])),
+            },
+            VmTestCase {
+                input: "[1 + 2, 3 * 4, 5 + 6]",
+                expected: ExpectedOutput::Array(ArrayOutput::Int(vec![3, 12, 11])),
+            },
+        ];
+
+        run_vm_tests(&tests);
+    }
+
     fn run_vm_tests(tests: &[VmTestCase]) {
         for test in tests {
             let program = parse(test.input);
@@ -657,6 +699,7 @@ mod tests {
             ExpectedOutput::Int(i) => test_integer_object(*i, &actual),
             ExpectedOutput::Boolean(bool) => test_boolean_object(*bool, &actual),
             ExpectedOutput::String(string) => test_string_object(string, &actual),
+            ExpectedOutput::Array(array) => test_array_object(array, &actual),
             ExpectedOutput::Null => test_null_object(&actual),
         }
     }
@@ -679,6 +722,21 @@ mod tests {
         match actual {
             Object::Boolean(bool) => assert_eq!(expected, *bool),
             unknown => panic!("Object is not a Boolean. Got {}", unknown),
+        }
+    }
+
+    fn test_array_object(expected: &ArrayOutput, actual: &Object) {
+        match actual {
+            Object::Array(obj_array) => match expected {
+                ArrayOutput::Int(exp_array) => {
+                    assert_eq!(obj_array.len(), exp_array.len());
+
+                    for (i, actual_elem) in obj_array.iter().enumerate() {
+                        test_integer_object(exp_array[i], actual_elem);
+                    }
+                }
+            },
+            unknown => panic!("Object is not Array. Got {}", unknown),
         }
     }
 

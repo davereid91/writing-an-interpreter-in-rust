@@ -216,7 +216,15 @@ impl<'a> Compiler<'a> {
 
                 Ok(())
             }
-            Expression::ArrayLiteral(array_literal) => todo!(),
+            Expression::ArrayLiteral(array_literal) => {
+                for el in &array_literal.elements {
+                    self.eval_expression(el)?;
+                }
+
+                self.emit(Opcode::OpArray, &[array_literal.elements.len()]);
+
+                Ok(())
+            }
             Expression::HashLiteral(hash_literal) => todo!(),
             Expression::IndexExpression(index_expression) => todo!(),
         }
@@ -591,6 +599,61 @@ mod tests {
                     make(Opcode::OpConstant, &[0]),
                     make(Opcode::OpConstant, &[1]),
                     make(Opcode::OpAdd, &[]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+        ];
+
+        run_compiler_tests(&tests);
+    }
+
+    #[test]
+    fn test_array_literals() {
+        let tests = [
+            CompilerTestCase {
+                input: "[]",
+                expected_constants: vec![],
+                expected_instructions: [make(Opcode::OpArray, &[0]), make(Opcode::OpPop, &[])]
+                    .concat(),
+            },
+            CompilerTestCase {
+                input: "[1, 2, 3]",
+                expected_constants: vec![
+                    Rc::new(Object::Integer(1)),
+                    Rc::new(Object::Integer(2)),
+                    Rc::new(Object::Integer(3)),
+                ],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpConstant, &[2]),
+                    make(Opcode::OpArray, &[3]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "[1 + 2, 3 - 4, 5 * 6]]",
+                expected_constants: vec![
+                    Rc::new(Object::Integer(1)),
+                    Rc::new(Object::Integer(2)),
+                    Rc::new(Object::Integer(3)),
+                    Rc::new(Object::Integer(4)),
+                    Rc::new(Object::Integer(5)),
+                    Rc::new(Object::Integer(6)),
+                ],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpAdd, &[]),
+                    make(Opcode::OpConstant, &[2]),
+                    make(Opcode::OpConstant, &[3]),
+                    make(Opcode::OpSub, &[]),
+                    make(Opcode::OpConstant, &[4]),
+                    make(Opcode::OpConstant, &[5]),
+                    make(Opcode::OpMul, &[]),
+                    make(Opcode::OpArray, &[3]),
                     make(Opcode::OpPop, &[]),
                 ]
                 .concat(),
