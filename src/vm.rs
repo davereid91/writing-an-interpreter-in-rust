@@ -1,4 +1,4 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use crate::{
     code::{read_uint_16, Instructions, Opcode},
@@ -114,6 +114,15 @@ impl<'a> VirtualMachine<'a> {
                     self.sp = self.sp - num_elements as usize;
 
                     self.push(&array)?;
+                }
+                Opcode::OpHash => {
+                    let num_elements = read_uint_16(&self.instructions[ip + 1..]);
+                    ip += 2;
+
+                    let hash = self.build_hash(self.sp - num_elements as usize, self.sp)?;
+                    self.sp = self.sp - num_elements as usize;
+
+                    self.push(&hash)?;
                 }
             }
 
@@ -353,10 +362,33 @@ impl<'a> VirtualMachine<'a> {
 
         Rc::new(Object::Array(elements))
     }
+
+    fn build_hash(
+        &self,
+        start_index: usize,
+        end_index: usize,
+    ) -> Result<Rc<Object>, VirtualMachineError> {
+        let mut hashed_pairs = HashMap::with_capacity(end_index - start_index);
+
+        for i in (start_index..end_index).step_by(2) {
+            let key = &self.stack[i];
+            let val = &self.stack[i + 1];
+
+            if !key.is_hashable() {
+                return Err(format!("unusable as hash key: {}", key));
+            }
+
+            hashed_pairs.insert(key.clone(), val.clone());
+        }
+
+        Ok(Rc::new(Object::Hash(hashed_pairs)))
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use crate::{
         ast::Program, compiler::Compiler, lexer::Lexer, parser::Parser, symbol_table::SymbolTable,
     };
@@ -367,11 +399,16 @@ mod tests {
         Int(Vec<i64>),
     }
 
+    enum HashOutput {
+        Int(Vec<i64>),
+    }
+
     enum ExpectedOutput {
         Int(i64),
         Boolean(bool),
         String(String),
         Array(ArrayOutput),
+        Hash(HashMap<Rc<Object>, Rc<Object>>),
         Null,
     }
 
@@ -672,6 +709,32 @@ mod tests {
         run_vm_tests(&tests);
     }
 
+    #[test]
+    fn test_hash_literals() {
+        let tests = [
+            VmTestCase {
+                input: "{}",
+                expected: ExpectedOutput::Hash(HashMap::new()),
+            },
+            VmTestCase {
+                input: "{1: 2, 2: 3}",
+                expected: ExpectedOutput::Hash(HashMap::from([
+                    (Rc::new(Object::Integer(1)), Rc::new(Object::Integer(2))),
+                    (Rc::new(Object::Integer(2)), Rc::new(Object::Integer(3))),
+                ])),
+            },
+            VmTestCase {
+                input: "{1 + 1: 2 * 2, 3 + 3: 4 * 4}",
+                expected: ExpectedOutput::Hash(HashMap::from([
+                    (Rc::new(Object::Integer(2)), Rc::new(Object::Integer(4))),
+                    (Rc::new(Object::Integer(6)), Rc::new(Object::Integer(16))),
+                ])),
+            },
+        ];
+
+        run_vm_tests(&tests);
+    }
+
     fn run_vm_tests(tests: &[VmTestCase]) {
         for test in tests {
             let program = parse(test.input);
@@ -700,6 +763,7 @@ mod tests {
             ExpectedOutput::Boolean(bool) => test_boolean_object(*bool, &actual),
             ExpectedOutput::String(string) => test_string_object(string, &actual),
             ExpectedOutput::Array(array) => test_array_object(array, &actual),
+            ExpectedOutput::Hash(hash) => test_hash_object(hash, &actual),
             ExpectedOutput::Null => test_null_object(&actual),
         }
     }
@@ -737,6 +801,25 @@ mod tests {
                 }
             },
             unknown => panic!("Object is not Array. Got {}", unknown),
+        }
+    }
+
+    fn test_hash_object(expected: &HashMap<Rc<Object>, Rc<Object>>, actual: &Object) {
+        match actual {
+            Object::Hash(hash) => {
+                assert_eq!(hash.len(), expected.len());
+
+                for (expected_key, expected_value) in expected {
+                    match hash.get(expected_key) {
+                        Some(actual_value) => match expected_value.as_ref() {
+                            Object::Integer(int) => test_integer_object(*int, actual_value),
+                            unknown => panic!("value is not an integer. Got {}", unknown),
+                        },
+                        None => panic!("no pair for given key in Pairs"),
+                    }
+                }
+            }
+            unknown => panic!("Object is not Hash. Got {}", unknown),
         }
     }
 

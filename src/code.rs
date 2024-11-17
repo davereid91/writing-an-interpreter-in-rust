@@ -139,6 +139,13 @@ lazy_static! {
                 operand_width: &[2]
             }
         ),
+        (
+            Opcode::OpHash,
+            Definition {
+                name: "OpHash",
+                operand_width: &[2]
+            }
+        ),
     ]);
 }
 
@@ -165,6 +172,7 @@ pub enum Opcode {
     OpGetGlobal,
     OpSetGlobal,
     OpArray,
+    OpHash,
 }
 
 pub struct Definition<'a> {
@@ -194,6 +202,7 @@ impl Display for Opcode {
             Opcode::OpGetGlobal => write!(f, "OpGetGlobal"),
             Opcode::OpSetGlobal => write!(f, "OpSetGLobal"),
             Opcode::OpArray => write!(f, "OpArray"),
+            Opcode::OpHash => write!(f, "OpHash"),
         }
     }
 }
@@ -222,6 +231,7 @@ impl TryFrom<u8> for Opcode {
             16 => Ok(Self::OpGetGlobal),
             17 => Ok(Self::OpSetGlobal),
             18 => Ok(Self::OpArray),
+            19 => Ok(Self::OpHash),
             _ => Err("Conversion of Opcode from u8 failed"),
         }
     }
