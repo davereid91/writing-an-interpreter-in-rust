@@ -226,19 +226,6 @@ impl<'a> Compiler<'a> {
                 Ok(())
             }
             Expression::HashLiteral(hash_literal) => {
-                // let mut keys = vec![];
-                //
-                // for (k, _) in &hash_literal.pairs {
-                //     keys.push(k);
-                // }
-                //
-                // // keys.sort_by(|a, b| a.to_string().cmp(&b.to_string()));
-                //
-                // for key in keys {
-                //     self.eval_expression(key)?;
-                //     self.eval_expression(&hash_literal.pairs.get(key))?;
-                // }
-
                 for (key, val) in &hash_literal.pairs {
                     self.eval_expression(key)?;
                     self.eval_expression(val)?;
@@ -248,7 +235,14 @@ impl<'a> Compiler<'a> {
 
                 Ok(())
             }
-            Expression::IndexExpression(index_expression) => todo!(),
+            Expression::IndexExpression(index_expression) => {
+                self.eval_expression(&index_expression.left)?;
+                self.eval_expression(&index_expression.index)?;
+
+                self.emit(Opcode::OpIndex, &[]);
+
+                Ok(())
+            }
         }
     }
 
@@ -741,6 +735,58 @@ mod tests {
                 .concat(),
             },
         ];
+
+        run_compiler_tests(&tests);
+    }
+
+    #[test]
+    fn test_index_expression() {
+        let tests = [
+            CompilerTestCase {
+                input: "[1, 2, 3][1 + 1]",
+                expected_constants: vec![
+                    Rc::new(Object::Integer(1)),
+                    Rc::new(Object::Integer(2)),
+                    Rc::new(Object::Integer(3)),
+                    Rc::new(Object::Integer(1)),
+                    Rc::new(Object::Integer(1)),
+                ],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpConstant, &[2]),
+                    make(Opcode::OpArray, &[3]),
+                    make(Opcode::OpConstant, &[3]),
+                    make(Opcode::OpConstant, &[4]),
+                    make(Opcode::OpAdd, &[]),
+                    make(Opcode::OpIndex, &[]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "{1: 2}[2 - 1]",
+                expected_constants: vec![
+                    Rc::new(Object::Integer(1)),
+                    Rc::new(Object::Integer(2)),
+                    Rc::new(Object::Integer(2)),
+                    Rc::new(Object::Integer(1)),
+                ],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpHash, &[2]),
+                    make(Opcode::OpConstant, &[2]),
+                    make(Opcode::OpConstant, &[3]),
+                    make(Opcode::OpSub, &[]),
+                    make(Opcode::OpIndex, &[]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+        ];
+
+        run_compiler_tests(&tests);
     }
 
     fn run_compiler_tests(tests: &[CompilerTestCase]) {

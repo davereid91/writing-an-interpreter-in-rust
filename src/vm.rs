@@ -124,6 +124,12 @@ impl<'a> VirtualMachine<'a> {
 
                     self.push(&hash)?;
                 }
+                Opcode::OpIndex => {
+                    let index = self.pop();
+                    let left = self.pop();
+
+                    self.execute_index_expression(left, index)?;
+                }
             }
 
             ip += 1;
@@ -375,13 +381,54 @@ impl<'a> VirtualMachine<'a> {
             let val = &self.stack[i + 1];
 
             if !key.is_hashable() {
-                return Err(format!("unusable as hash key: {}", key));
+                return Err(format!("unusable as hash key: {}", key.get_type()));
             }
 
             hashed_pairs.insert(key.clone(), val.clone());
         }
 
         Ok(Rc::new(Object::Hash(hashed_pairs)))
+    }
+
+    fn execute_index_expression(
+        &mut self,
+        left: Rc<Object>,
+        index: Rc<Object>,
+    ) -> Result<(), VirtualMachineError> {
+        match (left.as_ref(), index.as_ref()) {
+            (Object::Array(array), Object::Integer(int)) => self.execute_array_index(array, *int),
+            (Object::Hash(hash), _) => self.execute_hash_index(hash, index),
+            unknown => Err(format!("index operator not supported: {}", unknown.0)),
+        }
+    }
+
+    fn execute_array_index(
+        &mut self,
+        array: &[Rc<Object>],
+        i: i64,
+    ) -> Result<(), VirtualMachineError> {
+        let max = array.len() as i64 - 1;
+
+        if i < 0 || i > max {
+            return NULL.with(|t| self.push(t));
+        }
+
+        self.push(&array[i as usize])
+    }
+
+    fn execute_hash_index(
+        &mut self,
+        hash: &HashMap<Rc<Object>, Rc<Object>>,
+        index: Rc<Object>,
+    ) -> Result<(), VirtualMachineError> {
+        if !index.is_hashable() {
+            return Err(format!("unusable as hash key: {}", index.get_type()));
+        }
+
+        match hash.get(&index) {
+            Some(val) => self.push(val),
+            None => NULL.with(|t| self.push(t)),
+        }
     }
 }
 
@@ -729,6 +776,54 @@ mod tests {
                     (Rc::new(Object::Integer(2)), Rc::new(Object::Integer(4))),
                     (Rc::new(Object::Integer(6)), Rc::new(Object::Integer(16))),
                 ])),
+            },
+        ];
+
+        run_vm_tests(&tests);
+    }
+
+    #[test]
+    fn test_index_expression() {
+        let tests = [
+            VmTestCase {
+                input: "[1, 2, 3][1]",
+                expected: ExpectedOutput::Int(2),
+            },
+            VmTestCase {
+                input: "[1, 2, 3][0 + 2]",
+                expected: ExpectedOutput::Int(3),
+            },
+            VmTestCase {
+                input: "[[1, 1, 1]][0][0]",
+                expected: ExpectedOutput::Int(1),
+            },
+            VmTestCase {
+                input: "[][0]",
+                expected: ExpectedOutput::Null,
+            },
+            VmTestCase {
+                input: "[1, 2, 3][99]",
+                expected: ExpectedOutput::Null,
+            },
+            VmTestCase {
+                input: "[1][-1]",
+                expected: ExpectedOutput::Null,
+            },
+            VmTestCase {
+                input: "{1: 1, 2: 2}[1]",
+                expected: ExpectedOutput::Int(1),
+            },
+            VmTestCase {
+                input: "{1: 1, 2: 2}[2]",
+                expected: ExpectedOutput::Int(2),
+            },
+            VmTestCase {
+                input: "{1: 1}[0]",
+                expected: ExpectedOutput::Null,
+            },
+            VmTestCase {
+                input: "{}[0]",
+                expected: ExpectedOutput::Null,
             },
         ];
 
