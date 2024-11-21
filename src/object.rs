@@ -2,6 +2,7 @@ use std::{cell::RefCell, collections::HashMap, fmt::Display, hash::Hash, rc::Rc}
 
 use crate::{
     ast::{BlockStatement, Identifier},
+    code::Instructions,
     evaluator::EvalError,
 };
 
@@ -13,6 +14,7 @@ pub enum Object {
     Boolean(bool),
     Return(Rc<Object>),
     Fn(Fn),
+    CompiledFn(CompiledFn),
     String(String),
     BuiltIn(BuiltInFunction),
     Array(Vec<Rc<Object>>),
@@ -25,6 +27,11 @@ pub struct Fn {
     pub parameters: Vec<Identifier>,
     pub body: BlockStatement,
     pub env: Env,
+}
+
+#[derive(Debug)]
+pub struct CompiledFn {
+    pub instructions: Instructions,
 }
 
 pub type Env = Rc<RefCell<Environment>>;
@@ -52,6 +59,7 @@ impl Display for Object {
 
                 write!(f, "fn({params}) {{\n {} \n}}", fnc.body)
             }
+            Object::CompiledFn(fnc) => write!(f, "CompiledFunction[{:p}]", fnc),
             Object::String(string) => write!(f, "{string}"),
             Object::BuiltIn(_) => write!(f, "builtin function"),
             Object::Array(arr) => {
@@ -83,6 +91,7 @@ impl Object {
             Object::Boolean(_) => "BOOLEAN",
             Object::Return(_) => "RETURN",
             Object::Fn(_) => "FUNCTION",
+            Object::CompiledFn(_) => "COMPILED_FUNCTION",
             Object::String(_) => "STRING",
             Object::BuiltIn(_) => "BUILTIN",
             Object::Array(_) => "ARRAY",

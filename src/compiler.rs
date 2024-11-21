@@ -206,7 +206,7 @@ impl<'a> Compiler<'a> {
 
                 Ok(())
             }
-            Expression::FnLiteral(fn_literal) => todo!(),
+            Expression::FnLiteral(fn_literal) => Ok(()),
             Expression::Call(call_expression) => todo!(),
             Expression::String(string_expression) => {
                 let obj = Rc::new(Object::String(string_expression.value.clone()));
@@ -314,6 +314,7 @@ mod tests {
         ast::Program,
         code::{make, pretty_print_instructions, Opcode},
         lexer::Lexer,
+        object::CompiledFn,
         parser::Parser,
     };
 
@@ -789,6 +790,30 @@ mod tests {
         run_compiler_tests(&tests);
     }
 
+    #[test]
+    fn test_functions() {
+        let tests = [CompilerTestCase {
+            input: "fn() { return 5 + 10 }",
+            expected_constants: vec![
+                Rc::new(Object::Integer(5)),
+                Rc::new(Object::Integer(10)),
+                Rc::new(Object::CompiledFn(CompiledFn {
+                    instructions: [
+                        make(Opcode::OpConstant, &[0]),
+                        make(Opcode::OpConstant, &[1]),
+                        make(Opcode::OpAdd, &[]),
+                        make(Opcode::OpReturnValue, &[]),
+                    ]
+                    .concat(),
+                })),
+            ],
+            expected_instructions: [make(Opcode::OpConstant, &[2]), make(Opcode::OpPop, &[])]
+                .concat(),
+        }];
+
+        run_compiler_tests(&tests);
+    }
+
     fn run_compiler_tests(tests: &[CompilerTestCase]) {
         for test in tests {
             let program = parse(test.input);
@@ -812,6 +837,7 @@ mod tests {
             match constant.as_ref() {
                 Object::Integer(int) => test_integer_object(*int, &actual[i]),
                 Object::String(string) => test_string_object(string, &actual[i]),
+                Object::CompiledFn(compiled_fn) => test_compiled_fn(compiled_fn, &actual[i]),
                 _ => (),
             }
         }
@@ -828,6 +854,15 @@ mod tests {
         match actual {
             Object::String(string) => assert_eq!(expected, string),
             unknown => panic!("Object is not an String. Got {}", unknown),
+        }
+    }
+
+    fn test_compiled_fn(expected: &CompiledFn, actual: &Object) {
+        match actual {
+            Object::CompiledFn(compiled_fn) => {
+                test_instructions(&expected.instructions, &compiled_fn.instructions);
+            }
+            unknown => panic!("Object is not a CompiledFn. Got {}", unknown),
         }
     }
 

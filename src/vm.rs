@@ -130,6 +130,9 @@ impl<'a> VirtualMachine<'a> {
 
                     self.execute_index_expression(left, index)?;
                 }
+                Opcode::OpCall => todo!(),
+                Opcode::OpReturnValue => todo!(),
+                Opcode::OpReturn => todo!(),
             }
 
             ip += 1;

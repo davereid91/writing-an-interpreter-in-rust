@@ -153,6 +153,27 @@ lazy_static! {
                 operand_width: &[]
             }
         ),
+        (
+            Opcode::OpCall,
+            Definition {
+                name: "OpCall",
+                operand_width: &[]
+            }
+        ),
+        (
+            Opcode::OpReturnValue,
+            Definition {
+                name: "OpReturnValue",
+                operand_width: &[]
+            }
+        ),
+        (
+            Opcode::OpReturn,
+            Definition {
+                name: "OpReturn",
+                operand_width: &[]
+            }
+        ),
     ]);
 }
 
@@ -181,6 +202,9 @@ pub enum Opcode {
     OpArray,
     OpHash,
     OpIndex,
+    OpCall,
+    OpReturnValue,
+    OpReturn,
 }
 
 pub struct Definition<'a> {
@@ -212,6 +236,9 @@ impl Display for Opcode {
             Opcode::OpArray => write!(f, "OpArray"),
             Opcode::OpHash => write!(f, "OpHash"),
             Opcode::OpIndex => write!(f, "OpIndex"),
+            Opcode::OpCall => write!(f, "OpCall"),
+            Opcode::OpReturnValue => write!(f, "OpReturnValue"),
+            Opcode::OpReturn => write!(f, "OpReturn"),
         }
     }
 }
@@ -242,6 +269,8 @@ impl TryFrom<u8> for Opcode {
             18 => Ok(Self::OpArray),
             19 => Ok(Self::OpHash),
             20 => Ok(Self::OpIndex),
+            21 => Ok(Self::OpCall),
+            22 => Ok(Self::OpReturn),
             _ => Err("Conversion of Opcode from u8 failed"),
         }
     }
