@@ -6,12 +6,17 @@ use std::rc::Rc;
 
 pub type CompilerError = String;
 
-pub struct Compiler<'a> {
+pub struct CompilationScope {
     instructions: Instructions,
-    constants: &'a mut Vec<Rc<Object>>,
     last_instruction: Option<EmittedInstruction>,
     previous_instruction: Option<EmittedInstruction>,
+}
+
+pub struct Compiler<'a> {
+    constants: &'a mut Vec<Rc<Object>>,
     symbol_table: &'a mut SymbolTable,
+    scopes: Vec<CompilationScope>,
+    scope_index: isize,
 }
 
 pub struct Bytecode<'a> {
@@ -24,14 +29,25 @@ pub struct EmittedInstruction {
     pub position: usize,
 }
 
-impl<'a> Compiler<'a> {
-    pub fn new(s: &'a mut SymbolTable, constants: &'a mut Vec<Rc<Object>>) -> Self {
+impl CompilationScope {
+    fn new() -> Self {
         Self {
             instructions: vec![],
-            constants,
             last_instruction: None,
             previous_instruction: None,
+        }
+    }
+}
+
+impl<'a> Compiler<'a> {
+    pub fn new(s: &'a mut SymbolTable, constants: &'a mut Vec<Rc<Object>>) -> Self {
+        let main_scope = CompilationScope::new();
+
+        Self {
+            constants,
             symbol_table: s,
+            scopes: vec![main_scope],
+            scope_index: 0,
         }
     }
 
@@ -41,9 +57,31 @@ impl<'a> Compiler<'a> {
 
     pub fn bytecode(&self) -> Bytecode {
         Bytecode {
-            instructions: &self.instructions,
+            instructions: self.current_instructions(),
             constants: &self.constants,
         }
+    }
+
+    pub fn current_instructions(&self) -> &Instructions {
+        &self.scopes[self.scope_index as usize].instructions
+    }
+
+    pub fn current_instructions_mut(&mut self) -> &mut Instructions {
+        &mut self.scopes[self.scope_index as usize].instructions
+    }
+
+    fn enter_scope(&mut self) {
+        let scope = CompilationScope::new();
+
+        self.scopes.push(scope);
+        self.scope_index += 1;
+    }
+
+    fn leave_scope(&mut self) -> &Instructions {
+        self.scopes.truncate(self.scopes.len() - 1);
+        self.scope_index -= 1;
+
+        self.current_instructions()
     }
 
     fn eval_statements(&mut self, statements: Vec<Statement>) -> Result<(), CompilerError> {
@@ -188,7 +226,7 @@ impl<'a> Compiler<'a> {
 
                 let jump_pos = self.emit(Opcode::OpJump, &[9999]);
 
-                let after_consequence_pos = self.instructions.len();
+                let after_consequence_pos = self.current_instructions().len();
                 self.change_operand(jump_not_truthy_pos, after_consequence_pos);
 
                 if let Some(alternative) = &if_expression.alternative {
@@ -201,7 +239,7 @@ impl<'a> Compiler<'a> {
                     self.emit(Opcode::OpNull, &[]);
                 }
 
-                let after_alternative_pos = self.instructions.len();
+                let after_alternative_pos = self.current_instructions().len();
                 self.change_operand(jump_pos, after_alternative_pos);
 
                 Ok(())
@@ -262,46 +300,53 @@ impl<'a> Compiler<'a> {
     }
 
     fn add_instruction(&mut self, instruction: &[u8]) -> usize {
-        let pos_new_instruction = self.instructions.len();
+        let pos_new_instruction = self.current_instructions().len();
 
-        self.instructions.extend_from_slice(instruction);
+        self.current_instructions_mut()
+            .extend_from_slice(instruction);
 
         pos_new_instruction
     }
 
     fn set_last_instruction(&mut self, op: Opcode, pos: usize) {
-        let previous = self.last_instruction.take();
+        let previous = self.scopes[self.scope_index as usize]
+            .last_instruction
+            .take();
         let last = EmittedInstruction {
             opcode: op,
             position: pos,
         };
 
-        self.previous_instruction = previous;
-        self.last_instruction = Some(last);
+        self.scopes[self.scope_index as usize].previous_instruction = previous;
+        self.scopes[self.scope_index as usize].last_instruction = Some(last);
     }
 
     fn last_instruction_is_pop(&self) -> bool {
-        match &self.last_instruction {
+        match &self.scopes[self.scope_index as usize].last_instruction {
             Some(ins) => ins.opcode == Opcode::OpPop,
             None => false,
         }
     }
 
     fn remove_last_pop(&mut self) {
-        if let Some(ins) = &self.last_instruction {
-            self.instructions.truncate(ins.position);
-            self.last_instruction = self.previous_instruction.take();
+        let scope = &mut self.scopes[self.scope_index as usize];
+
+        if let Some(ref ins) = scope.last_instruction {
+            scope.instructions.truncate(ins.position);
+            scope.last_instruction = scope.previous_instruction.take();
         }
     }
 
     fn replace_instruction(&mut self, pos: usize, new_instruction: &[u8]) {
+        let instructions = self.current_instructions_mut();
+
         for (i, _) in new_instruction.iter().enumerate() {
-            self.instructions[pos + i] = new_instruction[i];
+            instructions[pos + i] = new_instruction[i];
         }
     }
 
     fn change_operand(&mut self, op_pos: usize, operand: usize) {
-        let op: Opcode = self.instructions[op_pos].try_into().unwrap();
+        let op: Opcode = self.current_instructions()[op_pos].try_into().unwrap();
         let new_instruction = make(op, &[operand]);
 
         self.replace_instruction(op_pos, &new_instruction);
@@ -812,6 +857,99 @@ mod tests {
         }];
 
         run_compiler_tests(&tests);
+    }
+
+    #[test]
+    fn test_compiler_scopes() {
+        let mut symbol_table = SymbolTable::new();
+        let mut constants = Vec::new();
+        let mut compiler = Compiler::new(&mut symbol_table, &mut constants);
+
+        assert_eq!(
+            compiler.scope_index, 0,
+            "Scope index wrong. Got {}, want {}",
+            compiler.scope_index, 0
+        );
+
+        compiler.emit(Opcode::OpMul, &[]);
+        compiler.enter_scope();
+
+        assert_eq!(
+            compiler.scope_index, 1,
+            "Scope index wrong. Got {}, want {}",
+            compiler.scope_index, 1
+        );
+
+        compiler.emit(Opcode::OpSub, &[]);
+
+        let instructions = compiler.scopes[compiler.scope_index as usize]
+            .instructions
+            .len();
+        assert_eq!(
+            instructions, 1,
+            "Instructions length wrong. Got {}, want {}",
+            instructions, 1
+        );
+
+        let last = &compiler.scopes[compiler.scope_index as usize].last_instruction;
+
+        match last {
+            Some(last_ins) => assert_eq!(
+                last_ins.opcode,
+                Opcode::OpSub,
+                "last_ins.opcode is wrong. Got {}, want {}",
+                last_ins.opcode,
+                Opcode::OpSub
+            ),
+            None => panic!("last_ins.opcode is none."),
+        }
+
+        compiler.leave_scope();
+
+        assert_eq!(
+            compiler.scope_index, 0,
+            "Scope index wrong. Got {}, want {}",
+            compiler.scope_index, 0
+        );
+
+        compiler.emit(Opcode::OpAdd, &[]);
+
+        let instructions = compiler.scopes[compiler.scope_index as usize]
+            .instructions
+            .len();
+        assert_eq!(
+            instructions, 2,
+            "Instructions length wrong. Got {}, want {}",
+            instructions, 2
+        );
+
+        let last = &compiler.scopes[compiler.scope_index as usize].last_instruction;
+
+        match last {
+            Some(last_ins) => assert_eq!(
+                last_ins.opcode,
+                Opcode::OpAdd,
+                "last_ins.opcode is wrong. Got {}, want {}",
+                last_ins.opcode,
+                Opcode::OpAdd
+            ),
+            None => panic!("last_ins.opcode is none."),
+        }
+
+        let previous = &compiler.scopes[compiler.scope_index as usize].previous_instruction;
+
+        match previous {
+            Some(previous_ins) => assert_eq!(
+                previous_ins.opcode,
+                Opcode::OpMul,
+                "previous_ins.opcode is wrong. Got {}, want {}",
+                previous_ins.opcode,
+                Opcode::OpMul
+            ),
+            None => panic!("previous_ins.opcode is none."),
+        }
+
+        // run_compiler_tests(&tests);
     }
 
     fn run_compiler_tests(tests: &[CompilerTestCase]) {
