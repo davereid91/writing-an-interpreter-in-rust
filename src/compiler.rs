@@ -1,6 +1,6 @@
 use crate::ast::{BlockStatement, Expression, Program, Statement};
 use crate::code::{make, Instructions, Opcode};
-use crate::object::Object;
+use crate::object::{CompiledFn, Object};
 use crate::symbol_table::SymbolTable;
 use std::rc::Rc;
 
@@ -77,11 +77,15 @@ impl<'a> Compiler<'a> {
         self.scope_index += 1;
     }
 
-    fn leave_scope(&mut self) -> &Instructions {
-        self.scopes.truncate(self.scopes.len() - 1);
-        self.scope_index -= 1;
+    fn leave_scope(&mut self) -> Instructions {
+        // self.scopes.truncate(self.scopes.len() - 1);
+        let scope = self
+            .scopes
+            .pop()
+            .expect("scopes vec is empty, so we have nothing to pop");
 
-        self.current_instructions()
+        self.scope_index -= 1;
+        scope.instructions
     }
 
     fn eval_statements(&mut self, statements: Vec<Statement>) -> Result<(), CompilerError> {
@@ -104,7 +108,12 @@ impl<'a> Compiler<'a> {
 
                 Ok(())
             }
-            Statement::Return(return_statement) => todo!(),
+            Statement::Return(return_statement) => {
+                self.eval_expression(&return_statement.return_value)?;
+                self.emit(Opcode::OpReturnValue, &[]);
+
+                Ok(())
+            }
             Statement::Expression(expression_statement) => {
                 self.eval_expression(&expression_statement.expression)?;
                 self.emit(Opcode::OpPop, &[]);
@@ -244,7 +253,18 @@ impl<'a> Compiler<'a> {
 
                 Ok(())
             }
-            Expression::FnLiteral(fn_literal) => Ok(()),
+            Expression::FnLiteral(fn_literal) => {
+                self.enter_scope();
+                self.eval_block_statement(&fn_literal.body)?;
+
+                let instructions = self.leave_scope();
+                let compiled_fn = Rc::new(Object::CompiledFn(CompiledFn { instructions }));
+                let constant = self.add_constant(compiled_fn);
+
+                self.emit(Opcode::OpConstant, &[constant]);
+
+                Ok(())
+            }
             Expression::Call(call_expression) => todo!(),
             Expression::String(string_expression) => {
                 let obj = Rc::new(Object::String(string_expression.value.clone()));
@@ -837,24 +857,62 @@ mod tests {
 
     #[test]
     fn test_functions() {
-        let tests = [CompilerTestCase {
-            input: "fn() { return 5 + 10 }",
-            expected_constants: vec![
-                Rc::new(Object::Integer(5)),
-                Rc::new(Object::Integer(10)),
-                Rc::new(Object::CompiledFn(CompiledFn {
-                    instructions: [
-                        make(Opcode::OpConstant, &[0]),
-                        make(Opcode::OpConstant, &[1]),
-                        make(Opcode::OpAdd, &[]),
-                        make(Opcode::OpReturnValue, &[]),
-                    ]
+        let tests = [
+            CompilerTestCase {
+                input: "fn() { return 5 + 10 }",
+                expected_constants: vec![
+                    Rc::new(Object::Integer(5)),
+                    Rc::new(Object::Integer(10)),
+                    Rc::new(Object::CompiledFn(CompiledFn {
+                        instructions: [
+                            make(Opcode::OpConstant, &[0]),
+                            make(Opcode::OpConstant, &[1]),
+                            make(Opcode::OpAdd, &[]),
+                            make(Opcode::OpReturnValue, &[]),
+                        ]
+                        .concat(),
+                    })),
+                ],
+                expected_instructions: [make(Opcode::OpConstant, &[2]), make(Opcode::OpPop, &[])]
                     .concat(),
-                })),
-            ],
-            expected_instructions: [make(Opcode::OpConstant, &[2]), make(Opcode::OpPop, &[])]
-                .concat(),
-        }];
+            },
+            CompilerTestCase {
+                input: "fn() { 5 + 10 }",
+                expected_constants: vec![
+                    Rc::new(Object::Integer(5)),
+                    Rc::new(Object::Integer(10)),
+                    Rc::new(Object::CompiledFn(CompiledFn {
+                        instructions: [
+                            make(Opcode::OpConstant, &[0]),
+                            make(Opcode::OpConstant, &[1]),
+                            make(Opcode::OpAdd, &[]),
+                            make(Opcode::OpReturnValue, &[]),
+                        ]
+                        .concat(),
+                    })),
+                ],
+                expected_instructions: [make(Opcode::OpConstant, &[2]), make(Opcode::OpPop, &[])]
+                    .concat(),
+            },
+            CompilerTestCase {
+                input: "fn() { 1; 2 }",
+                expected_constants: vec![
+                    Rc::new(Object::Integer(1)),
+                    Rc::new(Object::Integer(2)),
+                    Rc::new(Object::CompiledFn(CompiledFn {
+                        instructions: [
+                            make(Opcode::OpConstant, &[0]),
+                            make(Opcode::OpPop, &[]),
+                            make(Opcode::OpConstant, &[1]),
+                            make(Opcode::OpReturnValue, &[]),
+                        ]
+                        .concat(),
+                    })),
+                ],
+                expected_instructions: [make(Opcode::OpConstant, &[2]), make(Opcode::OpPop, &[])]
+                    .concat(),
+            },
+        ];
 
         run_compiler_tests(&tests);
     }
