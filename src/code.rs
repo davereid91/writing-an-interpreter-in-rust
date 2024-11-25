@@ -270,7 +270,8 @@ impl TryFrom<u8> for Opcode {
             19 => Ok(Self::OpHash),
             20 => Ok(Self::OpIndex),
             21 => Ok(Self::OpCall),
-            22 => Ok(Self::OpReturn),
+            22 => Ok(Self::OpReturnValue),
+            23 => Ok(Self::OpReturn),
             _ => Err("Conversion of Opcode from u8 failed"),
         }
     }
