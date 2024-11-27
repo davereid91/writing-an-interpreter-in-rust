@@ -3,9 +3,11 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc};
 use crate::{
     code::{read_uint_16, Instructions, Opcode},
     compiler::Bytecode,
-    object::Object,
+    frame::Frame,
+    object::{CompiledFn, Object},
 };
 
+const MAX_FRAMES: usize = 1024;
 const STACK_SIZE: usize = 2048;
 pub const GLOBALS_SIZE: usize = 65536;
 
@@ -17,6 +19,8 @@ pub struct VirtualMachine<'a> {
     stack: Vec<Rc<Object>>,
     sp: usize,
     globals: &'a mut Vec<Rc<Object>>,
+    frames: Vec<&'a Frame<'a>>,
+    frames_index: usize,
 }
 
 thread_local! {
@@ -26,13 +30,22 @@ thread_local! {
 }
 
 impl<'a> VirtualMachine<'a> {
-    pub fn new(bytecode: Bytecode<'a>, globals: &'a mut Vec<Rc<Object>>) -> Rc<RefCell<Self>> {
+    pub fn new(
+        main_frame: &'a Frame,
+        bytecode: Bytecode<'a>,
+        globals: &'a mut Vec<Rc<Object>>,
+    ) -> Rc<RefCell<Self>> {
+        let mut frames = Vec::with_capacity(MAX_FRAMES);
+        frames.insert(0, main_frame);
+
         let vm = VirtualMachine {
             instructions: &bytecode.instructions,
             constants: &bytecode.constants,
             stack: Vec::with_capacity(STACK_SIZE),
             sp: 0,
             globals,
+            frames,
+            frames_index: 1,
         };
 
         Rc::new(RefCell::new(vm))
@@ -432,6 +445,25 @@ impl<'a> VirtualMachine<'a> {
             Some(val) => self.push(val),
             None => NULL.with(|t| self.push(t)),
         }
+    }
+
+    fn current_frame(&self) -> &Frame {
+        &self.frames[self.frames_index - 1]
+    }
+
+    fn push_frames(&mut self, frame: &'a Frame) {
+        self.frames.insert(self.frames_index, frame);
+    }
+
+    fn pop_frame(&mut self) -> &Frame {
+        let frame = self
+            .frames
+            .pop()
+            .expect("call stack is empty so no frame to pop");
+
+        self.frames_index -= 1;
+
+        frame
     }
 }
 
@@ -844,7 +876,11 @@ mod tests {
 
             let bytecode = compiler.bytecode();
             let mut globals = Vec::new();
-            let vm = VirtualMachine::new(bytecode, &mut globals);
+            let main_fn = CompiledFn {
+                instructions: bytecode.instructions.to_vec(),
+            };
+            let main_frame = Frame::new(&main_fn);
+            let vm = VirtualMachine::new(&main_frame, bytecode, &mut globals);
             let mut vm = vm.borrow_mut();
 
             vm.run().expect("VirtualMachine Run Failed");

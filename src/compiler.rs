@@ -272,7 +272,12 @@ impl<'a> Compiler<'a> {
 
                 Ok(())
             }
-            Expression::Call(call_expression) => todo!(),
+            Expression::Call(call_expression) => {
+                self.eval_expression(&call_expression.function)?;
+                self.emit(Opcode::OpCall, &[]);
+
+                Ok(())
+            }
             Expression::String(string_expression) => {
                 let obj = Rc::new(Object::String(string_expression.value.clone()));
                 let constant = self.add_constant(obj);
@@ -916,24 +921,54 @@ mod tests {
                 expected_instructions: [make(Opcode::OpConstant, &[2]), make(Opcode::OpPop, &[])]
                     .concat(),
             },
-            // CompilerTestCase {
-            //     input: "fn() { 1; 2 }",
-            //     expected_constants: vec![
-            //         Rc::new(Object::Integer(1)),
-            //         Rc::new(Object::Integer(2)),
-            //         Rc::new(Object::CompiledFn(CompiledFn {
-            //             instructions: [
-            //                 make(Opcode::OpConstant, &[0]),
-            //                 make(Opcode::OpPop, &[]),
-            //                 make(Opcode::OpConstant, &[1]),
-            //                 make(Opcode::OpReturnValue, &[]),
-            //             ]
-            //             .concat(),
-            //         })),
-            //     ],
-            //     expected_instructions: [make(Opcode::OpConstant, &[2]), make(Opcode::OpPop, &[])]
-            //         .concat(),
-            // },
+        ];
+
+        run_compiler_tests(&tests);
+    }
+
+    #[test]
+    fn test_function_calls() {
+        let tests = [
+            CompilerTestCase {
+                input: "fn() { 24 }()",
+                expected_constants: vec![
+                    Rc::new(Object::Integer(24)),
+                    Rc::new(Object::CompiledFn(CompiledFn {
+                        instructions: [
+                            make(Opcode::OpConstant, &[0]),
+                            make(Opcode::OpReturnValue, &[]),
+                        ]
+                        .concat(),
+                    })),
+                ],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpCall, &[]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "let noArg = fn() { 24 }; noArg()",
+                expected_constants: vec![
+                    Rc::new(Object::Integer(24)),
+                    Rc::new(Object::CompiledFn(CompiledFn {
+                        instructions: [
+                            make(Opcode::OpConstant, &[0]),
+                            make(Opcode::OpReturnValue, &[]),
+                        ]
+                        .concat(),
+                    })),
+                ],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpSetGlobal, &[0]),
+                    make(Opcode::OpGetGlobal, &[0]),
+                    make(Opcode::OpCall, &[]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
         ];
 
         run_compiler_tests(&tests);
@@ -1042,8 +1077,6 @@ mod tests {
             ),
             None => panic!("previous_ins.opcode is none."),
         }
-
-        // run_compiler_tests(&tests);
     }
 
     fn run_compiler_tests(tests: &[CompilerTestCase]) {

@@ -8,8 +8,9 @@ use crate::{
     ast::Node,
     compiler::Compiler,
     evaluator::eval,
+    frame::Frame,
     lexer::Lexer,
-    object::Environment,
+    object::{CompiledFn, Environment},
     parser::Parser,
     symbol_table::SymbolTable,
     vm::{VirtualMachine, GLOBALS_SIZE},
@@ -67,7 +68,12 @@ pub fn start() {
 
         match compiler.compile(program) {
             Ok(_) => {
-                let machine = VirtualMachine::new(compiler.bytecode(), &mut globals);
+                let bytecode = compiler.bytecode();
+                let main_fn = CompiledFn {
+                    instructions: bytecode.instructions.to_vec(),
+                };
+                let main_frame = Frame::new(&main_fn);
+                let machine = VirtualMachine::new(&main_frame, compiler.bytecode(), &mut globals);
                 let mut machine = machine.borrow_mut();
                 let run = machine.run();
 

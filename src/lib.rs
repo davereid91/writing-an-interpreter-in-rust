@@ -3,6 +3,7 @@ pub mod builtins;
 pub mod code;
 pub mod compiler;
 mod evaluator;
+pub mod frame;
 mod lexer;
 mod object;
 mod parser;
