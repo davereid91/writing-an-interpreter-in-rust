@@ -73,7 +73,7 @@ pub fn start() {
                     instructions: bytecode.instructions.to_vec(),
                 };
                 let main_frame = Frame::new(&main_fn);
-                let machine = VirtualMachine::new(&main_frame, compiler.bytecode(), &mut globals);
+                let machine = VirtualMachine::new(main_frame, compiler.bytecode(), &mut globals);
                 let mut machine = machine.borrow_mut();
                 let run = machine.run();
 

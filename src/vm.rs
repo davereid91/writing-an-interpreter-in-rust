@@ -19,7 +19,7 @@ pub struct VirtualMachine<'a> {
     stack: Vec<Rc<Object>>,
     sp: usize,
     globals: &'a mut Vec<Rc<Object>>,
-    frames: Vec<&'a Frame<'a>>,
+    frames: Vec<Rc<RefCell<Frame<'a>>>>,
     frames_index: usize,
 }
 
@@ -31,12 +31,12 @@ thread_local! {
 
 impl<'a> VirtualMachine<'a> {
     pub fn new(
-        main_frame: &'a Frame,
+        main_frame: Frame<'a>,
         bytecode: Bytecode<'a>,
         globals: &'a mut Vec<Rc<Object>>,
     ) -> Rc<RefCell<Self>> {
         let mut frames = Vec::with_capacity(MAX_FRAMES);
-        frames.insert(0, main_frame);
+        frames.insert(0, Rc::new(RefCell::new(main_frame)));
 
         let vm = VirtualMachine {
             instructions: &bytecode.instructions,
@@ -447,15 +447,15 @@ impl<'a> VirtualMachine<'a> {
         }
     }
 
-    fn current_frame(&self) -> &Frame {
+    fn current_frame(&self) -> &'a Rc<RefCell<Frame>> {
         &self.frames[self.frames_index - 1]
     }
 
-    fn push_frames(&mut self, frame: &'a Frame) {
+    fn push_frames(&mut self, frame: Rc<RefCell<Frame<'a>>>) {
         self.frames.insert(self.frames_index, frame);
     }
 
-    fn pop_frame(&mut self) -> &Frame {
+    fn pop_frame(&mut self) -> Rc<RefCell<Frame<'a>>> {
         let frame = self
             .frames
             .pop()
@@ -880,7 +880,7 @@ mod tests {
                 instructions: bytecode.instructions.to_vec(),
             };
             let main_frame = Frame::new(&main_fn);
-            let vm = VirtualMachine::new(&main_frame, bytecode, &mut globals);
+            let vm = VirtualMachine::new(main_frame, bytecode, &mut globals);
             let mut vm = vm.borrow_mut();
 
             vm.run().expect("VirtualMachine Run Failed");
