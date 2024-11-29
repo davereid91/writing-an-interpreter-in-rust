@@ -15,11 +15,14 @@ pub type VirtualMachineError = String;
 
 pub struct VirtualMachine<'a> {
     constants: &'a [Rc<Object>],
-    instructions: &'a Instructions,
     stack: Vec<Rc<Object>>,
     sp: usize,
     globals: &'a mut Vec<Rc<Object>>,
+<<<<<<< HEAD
     frames: Vec<Rc<RefCell<Frame<'a>>>>,
+=======
+    frames: Vec<&'a mut Frame<'a>>,
+>>>>>>> remove-frame-interior-mutability
     frames_index: usize,
 }
 
@@ -31,7 +34,11 @@ thread_local! {
 
 impl<'a> VirtualMachine<'a> {
     pub fn new(
+<<<<<<< HEAD
         main_frame: Frame<'a>,
+=======
+        main_frame: &'a mut Frame<'a>,
+>>>>>>> remove-frame-interior-mutability
         bytecode: Bytecode<'a>,
         globals: &'a mut Vec<Rc<Object>>,
     ) -> Rc<RefCell<Self>> {
@@ -39,7 +46,6 @@ impl<'a> VirtualMachine<'a> {
         frames.insert(0, Rc::new(RefCell::new(main_frame)));
 
         let vm = VirtualMachine {
-            instructions: &bytecode.instructions,
             constants: &bytecode.constants,
             stack: Vec::with_capacity(STACK_SIZE),
             sp: 0,
@@ -52,16 +58,22 @@ impl<'a> VirtualMachine<'a> {
     }
 
     pub fn run(&mut self) -> Result<(), VirtualMachineError> {
-        let mut ip = 0;
+        let mut ip;
+        let mut ins;
+        let mut op: Opcode;
 
-        while ip < self.instructions.len() {
-            let op: Opcode = self.instructions[ip].try_into()?;
+        while self.current_frame().ip < self.current_frame().instructions().len() as isize - 1 {
+            self.current_frame_mut().ip += 1;
+
+            ip = self.current_frame().ip as usize;
+            ins = self.current_frame().instructions();
+            op = ins[ip].try_into()?;
 
             match op {
                 Opcode::OpConstant => {
-                    let const_index = read_uint_16(&self.instructions[ip + 1..]);
+                    let const_index = read_uint_16(&ins[ip + 1..]);
 
-                    ip += 2;
+                    self.current_frame_mut().ip += 2;
 
                     self.push(&self.constants[const_index as usize])?;
                 }
@@ -86,42 +98,42 @@ impl<'a> VirtualMachine<'a> {
                 Opcode::OpMinus => {
                     self.execute_minus_operator()?;
                 }
+                Opcode::OpJump => {
+                    let pos = read_uint_16(&ins[ip + 1..]);
+                    self.current_frame_mut().ip = (pos - 1) as isize;
+                }
                 Opcode::OpJumpNotTruthy => {
-                    let pos = read_uint_16(&self.instructions[ip + 1..]);
-                    ip += 2;
+                    let pos = read_uint_16(&ins[ip + 1..]);
+                    self.current_frame_mut().ip += 2;
 
                     let condition = self.pop();
 
                     if !self.is_truthy(&condition) {
-                        ip = (pos - 1) as usize;
+                        self.current_frame_mut().ip = (pos - 1) as isize;
                     }
-                }
-                Opcode::OpJump => {
-                    let pos = read_uint_16(&self.instructions[ip + 1..]);
-                    ip = (pos - 1) as usize;
                 }
                 Opcode::OpNull => {
                     NULL.with(|t| self.push(t))?;
                 }
                 Opcode::OpSetGlobal => {
-                    let global_index = read_uint_16(&self.instructions[ip + 1..]);
-                    ip += 2;
+                    let global_index = read_uint_16(&ins[ip + 1..]);
+                    self.current_frame_mut().ip += 2;
 
                     let obj = self.pop();
 
                     self.globals.insert(global_index as usize, obj);
                 }
                 Opcode::OpGetGlobal => {
-                    let global_index = read_uint_16(&self.instructions[ip + 1..]);
-                    ip += 2;
+                    let global_index = read_uint_16(&ins[ip + 1..]);
+                    self.current_frame_mut().ip += 2;
 
                     let global = &self.globals[global_index as usize].clone();
 
                     self.push(global)?;
                 }
                 Opcode::OpArray => {
-                    let num_elements = read_uint_16(&self.instructions[ip + 1..]);
-                    ip += 2;
+                    let num_elements = read_uint_16(&ins[ip + 1..]);
+                    self.current_frame_mut().ip += 2;
 
                     let array = self.build_array(self.sp - num_elements as usize, self.sp);
                     self.sp = self.sp - num_elements as usize;
@@ -129,8 +141,8 @@ impl<'a> VirtualMachine<'a> {
                     self.push(&array)?;
                 }
                 Opcode::OpHash => {
-                    let num_elements = read_uint_16(&self.instructions[ip + 1..]);
-                    ip += 2;
+                    let num_elements = read_uint_16(&ins[ip + 1..]);
+                    self.current_frame_mut().ip += 2;
 
                     let hash = self.build_hash(self.sp - num_elements as usize, self.sp)?;
                     self.sp = self.sp - num_elements as usize;
@@ -147,8 +159,6 @@ impl<'a> VirtualMachine<'a> {
                 Opcode::OpReturnValue => todo!(),
                 Opcode::OpReturn => todo!(),
             }
-
-            ip += 1;
         }
 
         Ok(())
@@ -451,7 +461,15 @@ impl<'a> VirtualMachine<'a> {
         &self.frames[self.frames_index - 1]
     }
 
+<<<<<<< HEAD
     fn push_frames(&mut self, frame: Rc<RefCell<Frame<'a>>>) {
+=======
+    fn current_frame_mut(&mut self) -> &mut Frame<'a> {
+        &mut self.frames[self.frames_index - 1]
+    }
+
+    fn push_frames(&mut self, frame: &'a mut Frame<'a>) {
+>>>>>>> remove-frame-interior-mutability
         self.frames.insert(self.frames_index, frame);
     }
 
@@ -879,8 +897,13 @@ mod tests {
             let main_fn = CompiledFn {
                 instructions: bytecode.instructions.to_vec(),
             };
+<<<<<<< HEAD
             let main_frame = Frame::new(&main_fn);
             let vm = VirtualMachine::new(main_frame, bytecode, &mut globals);
+=======
+            let mut main_frame = Frame::new(&main_fn);
+            let vm = VirtualMachine::new(&mut main_frame, bytecode, &mut globals);
+>>>>>>> remove-frame-interior-mutability
             let mut vm = vm.borrow_mut();
 
             vm.run().expect("VirtualMachine Run Failed");
