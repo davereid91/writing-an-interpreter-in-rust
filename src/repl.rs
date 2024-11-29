@@ -73,7 +73,8 @@ pub fn start() {
                     instructions: bytecode.instructions.to_vec(),
                 };
                 let mut main_frame = Frame::new(&main_fn);
-                let machine = VirtualMachine::new(&mut main_frame, compiler.bytecode(), &mut globals);
+                let machine =
+                    VirtualMachine::new(&mut main_frame, compiler.bytecode(), &mut globals);
                 let mut machine = machine.borrow_mut();
                 let run = machine.run();
 
@@ -111,4 +112,3 @@ fn print_parser_errors(errors: &[String]) {
         eprintln!("\t{}", error)
     }
 }
-
