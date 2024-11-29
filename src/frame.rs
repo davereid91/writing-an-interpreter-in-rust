@@ -2,7 +2,7 @@ use crate::{code::Instructions, object::CompiledFn};
 
 pub struct Frame<'a> {
     function: &'a CompiledFn,
-    pub ip: isize,
+    ip: isize,
 }
 
 impl<'a> Frame<'a> {
