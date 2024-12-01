@@ -166,7 +166,12 @@ impl<'a> VirtualMachine<'a> {
 
                     self.push(&return_value)?;
                 }
-                Opcode::OpReturn => todo!(),
+                Opcode::OpReturn => {
+                    self.pop_frame();
+                    self.pop();
+
+                    NULL.with(|t| self.push(t))?;
+                }
             }
         }
 
@@ -476,6 +481,7 @@ impl<'a> VirtualMachine<'a> {
 
     fn push_frame(&mut self, frame: Frame) {
         self.frames.insert(self.frames_index, frame);
+        self.frames_index += 1;
     }
 
     fn pop_frame(&mut self) -> Frame {
@@ -894,6 +900,43 @@ mod tests {
             input: "let fivePlusTen = fn() { 5 + 10 }; fivePlusTen();",
             expected: ExpectedOutput::Int(15),
         }];
+
+        run_vm_tests(&tests);
+    }
+
+    #[test]
+    fn test_functions_with_return_statement() {
+        let tests = [
+            VmTestCase {
+                input: "let earlyExit = fn() { return 99; 100; }; earlyExit();",
+                expected: ExpectedOutput::Int(99),
+            },
+            VmTestCase {
+                input: "let earlyExit = fn() { return 99; return 100; }; earlyExit();",
+                expected: ExpectedOutput::Int(99),
+            },
+        ];
+
+        run_vm_tests(&tests);
+    }
+
+    #[test]
+    fn test_functions_without_return_statement() {
+        let tests = [
+            VmTestCase {
+                input: "let noReturn = fn() { }; noReturn();",
+                expected: ExpectedOutput::Null,
+            },
+            VmTestCase {
+                input: "
+                    let noReturn = fn() { };
+                    let noReturnTwo = fn() { noReturn(); };
+                    noReturn();
+                    noReturnTwo();
+                ",
+                expected: ExpectedOutput::Null,
+            },
+        ];
 
         run_vm_tests(&tests);
     }
