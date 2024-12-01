@@ -14,7 +14,7 @@ pub enum Object {
     Boolean(bool),
     Return(Rc<Object>),
     Fn(Fn),
-    CompiledFn(CompiledFn),
+    CompiledFn(Rc<CompiledFn>),
     String(String),
     BuiltIn(BuiltInFunction),
     Array(Vec<Rc<Object>>),

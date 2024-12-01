@@ -265,7 +265,7 @@ impl<'a> Compiler<'a> {
                 }
 
                 let instructions = self.leave_scope();
-                let compiled_fn = Rc::new(Object::CompiledFn(CompiledFn { instructions }));
+                let compiled_fn = Rc::new(Object::CompiledFn(CompiledFn { instructions }.into()));
                 let constant = self.add_constant(compiled_fn);
 
                 self.emit(Opcode::OpConstant, &[constant]);
@@ -890,15 +890,18 @@ mod tests {
                 expected_constants: vec![
                     Rc::new(Object::Integer(5)),
                     Rc::new(Object::Integer(10)),
-                    Rc::new(Object::CompiledFn(CompiledFn {
-                        instructions: [
-                            make(Opcode::OpConstant, &[0]),
-                            make(Opcode::OpConstant, &[1]),
-                            make(Opcode::OpAdd, &[]),
-                            make(Opcode::OpReturnValue, &[]),
-                        ]
-                        .concat(),
-                    })),
+                    Rc::new(Object::CompiledFn(
+                        CompiledFn {
+                            instructions: [
+                                make(Opcode::OpConstant, &[0]),
+                                make(Opcode::OpConstant, &[1]),
+                                make(Opcode::OpAdd, &[]),
+                                make(Opcode::OpReturnValue, &[]),
+                            ]
+                            .concat(),
+                        }
+                        .into(),
+                    )),
                 ],
                 expected_instructions: [make(Opcode::OpConstant, &[2]), make(Opcode::OpPop, &[])]
                     .concat(),
@@ -908,15 +911,18 @@ mod tests {
                 expected_constants: vec![
                     Rc::new(Object::Integer(5)),
                     Rc::new(Object::Integer(10)),
-                    Rc::new(Object::CompiledFn(CompiledFn {
-                        instructions: [
-                            make(Opcode::OpConstant, &[0]),
-                            make(Opcode::OpConstant, &[1]),
-                            make(Opcode::OpAdd, &[]),
-                            make(Opcode::OpReturnValue, &[]),
-                        ]
-                        .concat(),
-                    })),
+                    Rc::new(Object::CompiledFn(
+                        CompiledFn {
+                            instructions: [
+                                make(Opcode::OpConstant, &[0]),
+                                make(Opcode::OpConstant, &[1]),
+                                make(Opcode::OpAdd, &[]),
+                                make(Opcode::OpReturnValue, &[]),
+                            ]
+                            .concat(),
+                        }
+                        .into(),
+                    )),
                 ],
                 expected_instructions: [make(Opcode::OpConstant, &[2]), make(Opcode::OpPop, &[])]
                     .concat(),
@@ -933,13 +939,16 @@ mod tests {
                 input: "fn() { 24 }()",
                 expected_constants: vec![
                     Rc::new(Object::Integer(24)),
-                    Rc::new(Object::CompiledFn(CompiledFn {
-                        instructions: [
-                            make(Opcode::OpConstant, &[0]),
-                            make(Opcode::OpReturnValue, &[]),
-                        ]
-                        .concat(),
-                    })),
+                    Rc::new(Object::CompiledFn(
+                        CompiledFn {
+                            instructions: [
+                                make(Opcode::OpConstant, &[0]),
+                                make(Opcode::OpReturnValue, &[]),
+                            ]
+                            .concat(),
+                        }
+                        .into(),
+                    )),
                 ],
                 expected_instructions: [
                     make(Opcode::OpConstant, &[1]),
@@ -952,13 +961,16 @@ mod tests {
                 input: "let noArg = fn() { 24 }; noArg()",
                 expected_constants: vec![
                     Rc::new(Object::Integer(24)),
-                    Rc::new(Object::CompiledFn(CompiledFn {
-                        instructions: [
-                            make(Opcode::OpConstant, &[0]),
-                            make(Opcode::OpReturnValue, &[]),
-                        ]
-                        .concat(),
-                    })),
+                    Rc::new(Object::CompiledFn(
+                        CompiledFn {
+                            instructions: [
+                                make(Opcode::OpConstant, &[0]),
+                                make(Opcode::OpReturnValue, &[]),
+                            ]
+                            .concat(),
+                        }
+                        .into(),
+                    )),
                 ],
                 expected_instructions: [
                     make(Opcode::OpConstant, &[1]),
@@ -978,9 +990,12 @@ mod tests {
     fn test_functions_without_return_value() {
         let tests = [CompilerTestCase {
             input: "fn() { }",
-            expected_constants: vec![Rc::new(Object::CompiledFn(CompiledFn {
-                instructions: [make(Opcode::OpReturn, &[])].concat(),
-            }))],
+            expected_constants: vec![Rc::new(Object::CompiledFn(
+                CompiledFn {
+                    instructions: [make(Opcode::OpReturn, &[])].concat(),
+                }
+                .into(),
+            ))],
             expected_instructions: [make(Opcode::OpConstant, &[0]), make(Opcode::OpPop, &[])]
                 .concat(),
         }];

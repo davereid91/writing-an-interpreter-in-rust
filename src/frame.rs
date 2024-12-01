@@ -1,12 +1,14 @@
+use std::rc::Rc;
+
 use crate::{code::Instructions, object::CompiledFn};
 
-pub struct Frame<'a> {
-    function: &'a CompiledFn,
+pub struct Frame {
+    function: Rc<CompiledFn>,
     pub ip: isize,
 }
 
-impl<'a> Frame<'a> {
-    pub fn new(function: &'a CompiledFn) -> Self {
+impl Frame {
+    pub fn new(function: Rc<CompiledFn>) -> Self {
         Self { function, ip: -1 }
     }
 

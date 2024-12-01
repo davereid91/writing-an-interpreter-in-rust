@@ -18,7 +18,7 @@ pub struct VirtualMachine<'a> {
     stack: Vec<Rc<Object>>,
     sp: usize,
     globals: &'a mut Vec<Rc<Object>>,
-    frames: Vec<Frame<'a>>,
+    frames: Vec<Frame>,
     frames_index: usize,
 }
 
@@ -30,7 +30,7 @@ thread_local! {
 
 impl<'a> VirtualMachine<'a> {
     pub fn new(
-        main_frame: Frame<'a>,
+        main_frame: Frame,
         bytecode: Bytecode<'a>,
         globals: &'a mut Vec<Rc<Object>>,
     ) -> Rc<RefCell<Self>> {
@@ -152,13 +152,20 @@ impl<'a> VirtualMachine<'a> {
 
                     match stack_top.as_ref() {
                         Object::CompiledFn(compiled_fn) => {
-                            let frame = Frame::new(&compiled_fn);
+                            let frame = Frame::new(compiled_fn.clone());
                             self.push_frame(frame);
                         }
-                        unknown => panic!("calling non function. got {}", unknown)
+                        unknown => return Err(format!("calling non function. got {}", unknown)),
                     }
                 }
-                Opcode::OpReturnValue => todo!(),
+                Opcode::OpReturnValue => {
+                    let return_value = self.pop();
+
+                    self.pop_frame();
+                    self.pop();
+
+                    self.push(&return_value)?;
+                }
                 Opcode::OpReturn => todo!(),
             }
         }
@@ -463,11 +470,11 @@ impl<'a> VirtualMachine<'a> {
         &self.frames[self.frames_index - 1]
     }
 
-    fn current_frame_mut(&mut self) -> &mut Frame<'a> {
+    fn current_frame_mut(&mut self) -> &mut Frame {
         &mut self.frames[self.frames_index - 1]
     }
 
-    fn push_frame(&mut self, frame: Frame<'a>) {
+    fn push_frame(&mut self, frame: Frame) {
         self.frames.insert(self.frames_index, frame);
     }
 
@@ -883,12 +890,10 @@ mod tests {
 
     #[test]
     fn test_calling_functions_without_arguments() {
-        let tests = [
-            VmTestCase {
-                input: "let fivePlusTen = fn() { 5 + 10 }; fivePlusTen();",
-                expected: ExpectedOutput::Int(15),
-            },
-        ];
+        let tests = [VmTestCase {
+            input: "let fivePlusTen = fn() { 5 + 10 }; fivePlusTen();",
+            expected: ExpectedOutput::Int(15),
+        }];
 
         run_vm_tests(&tests);
     }
@@ -907,7 +912,7 @@ mod tests {
             let main_fn = CompiledFn {
                 instructions: bytecode.instructions.to_vec(),
             };
-            let main_frame = Frame::new(&main_fn);
+            let main_frame = Frame::new(Rc::new(main_fn));
             let vm = VirtualMachine::new(main_frame, bytecode, &mut globals);
             let mut vm = vm.borrow_mut();
 
