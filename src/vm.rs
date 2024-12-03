@@ -172,6 +172,8 @@ impl<'a> VirtualMachine<'a> {
 
                     NULL.with(|t| self.push(t))?;
                 }
+                Opcode::OpGetLocal => todo!(),
+                Opcode::OpSetLocal => todo!(),
             }
         }
 

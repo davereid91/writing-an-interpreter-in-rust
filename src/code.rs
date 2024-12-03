@@ -174,6 +174,20 @@ lazy_static! {
                 operand_width: &[]
             }
         ),
+        (
+            Opcode::OpGetLocal,
+            Definition {
+                name: "OpGetLocal",
+                operand_width: &[1]
+            }
+        ),
+        (
+            Opcode::OpSetLocal,
+            Definition {
+                name: "OpSetLocal",
+                operand_width: &[1]
+            }
+        ),
     ]);
 }
 
@@ -205,6 +219,8 @@ pub enum Opcode {
     OpCall,
     OpReturnValue,
     OpReturn,
+    OpGetLocal,
+    OpSetLocal,
 }
 
 pub struct Definition<'a> {
@@ -239,6 +255,8 @@ impl Display for Opcode {
             Opcode::OpCall => write!(f, "OpCall"),
             Opcode::OpReturnValue => write!(f, "OpReturnValue"),
             Opcode::OpReturn => write!(f, "OpReturn"),
+            Opcode::OpGetLocal => write!(f, "OpGetLocal"),
+            Opcode::OpSetLocal => write!(f, "OpSetLocal"),
         }
     }
 }
@@ -272,6 +290,8 @@ impl TryFrom<u8> for Opcode {
             21 => Ok(Self::OpCall),
             22 => Ok(Self::OpReturnValue),
             23 => Ok(Self::OpReturn),
+            24 => Ok(Self::OpGetLocal),
+            25 => Ok(Self::OpSetLocal),
             _ => Err("Conversion of Opcode from u8 failed"),
         }
     }
@@ -287,6 +307,10 @@ pub fn make(op: Opcode, operands: &[usize]) -> Instructions {
 
             for (o, w) in operands.iter().zip(widths) {
                 match w {
+                    1 => {
+                        instruction.push(*o as u8);
+                    }
+
                     2 => {
                         let bytes = (*o as u16).to_be_bytes();
 
@@ -356,6 +380,9 @@ pub fn read_operands(def: &Definition, instructions: &[u8]) -> (Vec<usize>, usiz
 
     for (i, width) in def.operand_width.iter().enumerate() {
         match width {
+            1 => {
+                operands[i] = read_uint_8(&instructions[offset..]) as usize;
+            }
             2 => {
                 operands[i] = read_uint_16(&instructions[offset..]) as usize;
             }
@@ -366,6 +393,10 @@ pub fn read_operands(def: &Definition, instructions: &[u8]) -> (Vec<usize>, usiz
     }
 
     (operands, offset)
+}
+
+pub fn read_uint_8(instructions: &[u8]) -> u8 {
+    instructions[0] as u8
 }
 
 pub fn read_uint_16(instructions: &[u8]) -> u16 {
@@ -395,6 +426,11 @@ mod tests {
                 operands: &[],
                 expected: &[Opcode::OpAdd as u8],
             },
+            Test {
+                op: Opcode::OpGetLocal,
+                operands: &[255],
+                expected: &[Opcode::OpGetLocal as u8, 255],
+            },
         ];
 
         for test in tests {
@@ -412,11 +448,12 @@ mod tests {
     fn test_instruction_string() {
         let instructions = vec![
             make(Opcode::OpAdd, &[]),
+            make(Opcode::OpGetLocal, &[1]),
             make(Opcode::OpConstant, &[2]),
             make(Opcode::OpConstant, &[65535]),
         ]
         .concat();
-        let expected = "0000 OpAdd\n0001 OpConstant 2\n0004 OpConstant 65535\n";
+        let expected = "0000 OpAdd\n0001 OpGetLocal 1\n0003 OpConstant 2\n0006 OpConstant 65535\n";
 
         assert_eq!(pretty_print_instructions(&instructions), expected);
     }
@@ -429,15 +466,22 @@ mod tests {
             bytes_read: usize,
         }
 
-        let tests = [Test {
-            op: Opcode::OpConstant,
-            operands: &[65535],
-            bytes_read: 2,
-        }];
+        let tests = [
+            Test {
+                op: Opcode::OpConstant,
+                operands: &[65535],
+                bytes_read: 2,
+            },
+            Test {
+                op: Opcode::OpGetLocal,
+                operands: &[255],
+                bytes_read: 1,
+            },
+        ];
 
         for test in tests {
             let instruction = make(test.op, test.operands);
-            let definition = Definitions.get(&Opcode::OpConstant);
+            let definition = Definitions.get(&test.op);
 
             match definition {
                 Some(def) => {
