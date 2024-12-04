@@ -1094,6 +1094,88 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_let_statement_scopes() {
+        let tests = [
+            CompilerTestCase {
+                input: "let num = 55; fn() { num }",
+                expected_constants: vec![
+                    Rc::new(Object::Integer(55)),
+                    Rc::new(Object::CompiledFn(
+                        CompiledFn {
+                            instructions: [
+                                make(Opcode::OpGetGlobal, &[0]),
+                                make(Opcode::OpReturnValue, &[]),
+                            ]
+                            .concat(),
+                        }
+                        .into(),
+                    )),
+                ],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpSetGlobal, &[0]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "fn() { let num = 55; num }",
+                expected_constants: vec![
+                    Rc::new(Object::Integer(55)),
+                    Rc::new(Object::CompiledFn(
+                        CompiledFn {
+                            instructions: [
+                                make(Opcode::OpConstant, &[0]),
+                                make(Opcode::OpSetLocal, &[0]),
+                                make(Opcode::OpGetLocal, &[0]),
+                                make(Opcode::OpReturnValue, &[]),
+                            ]
+                            .concat(),
+                        }
+                        .into(),
+                    )),
+                ],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "fn() { let a = 55; let b = 77; a + b }",
+                expected_constants: vec![
+                    Rc::new(Object::Integer(55)),
+                    Rc::new(Object::Integer(77)),
+                    Rc::new(Object::CompiledFn(
+                        CompiledFn {
+                            instructions: [
+                                make(Opcode::OpConstant, &[0]),
+                                make(Opcode::OpSetLocal, &[0]),
+                                make(Opcode::OpConstant, &[1]),
+                                make(Opcode::OpSetLocal, &[1]),
+                                make(Opcode::OpGetLocal, &[0]),
+                                make(Opcode::OpGetLocal, &[1]),
+                                make(Opcode::OpAdd, &[]),
+                                make(Opcode::OpReturnValue, &[]),
+                            ]
+                            .concat(),
+                        }
+                        .into(),
+                    )),
+                ],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[2]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+        ];
+
+        run_compiler_tests(&tests);
+    }
+
     fn run_compiler_tests(tests: &[CompilerTestCase]) {
         for test in tests {
             let program = parse(test.input);
