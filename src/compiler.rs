@@ -1137,11 +1137,8 @@ mod tests {
                         .into(),
                     )),
                 ],
-                expected_instructions: [
-                    make(Opcode::OpConstant, &[1]),
-                    make(Opcode::OpPop, &[]),
-                ]
-                .concat(),
+                expected_instructions: [make(Opcode::OpConstant, &[1]), make(Opcode::OpPop, &[])]
+                    .concat(),
             },
             CompilerTestCase {
                 input: "fn() { let a = 55; let b = 77; a + b }",
@@ -1165,11 +1162,8 @@ mod tests {
                         .into(),
                     )),
                 ],
-                expected_instructions: [
-                    make(Opcode::OpConstant, &[2]),
-                    make(Opcode::OpPop, &[]),
-                ]
-                .concat(),
+                expected_instructions: [make(Opcode::OpConstant, &[2]), make(Opcode::OpPop, &[])]
+                    .concat(),
             },
         ];
 

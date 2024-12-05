@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 #[derive(Clone, Copy, Eq, PartialEq, Debug)]
 enum Scope {
@@ -14,36 +14,48 @@ pub struct Symbol {
 }
 
 pub struct SymbolTable {
-    store: HashMap<String, Symbol>,
+    outer: Option<Rc<RefCell<SymbolTable>>>,
+    store: HashMap<String, Rc<Symbol>>,
     num_definitions: usize,
 }
 
 impl SymbolTable {
     pub fn new() -> Self {
         Self {
+            outer: None,
             store: HashMap::new(),
             num_definitions: 0,
         }
     }
 
-    pub fn new_enclosed() -> Self {
-        todo!();
+    pub fn new_enclosed(outer: Rc<RefCell<SymbolTable>>) -> Self {
+        let mut s = Self::new();
+        s.outer = Some(outer);
+        s
     }
 
     pub fn define(&mut self, name: &str) -> &Symbol {
         let symbol = Symbol {
             name: name.to_string(),
             index: self.num_definitions,
-            scope: Scope::Global,
+            scope: if self.outer.is_none() {
+                Scope::Global
+            } else {
+                Scope::Local
+            },
         };
-        self.store.insert(name.to_string(), symbol);
+        self.store.insert(name.to_string(), Rc::new(symbol));
         self.num_definitions += 1;
 
         &self.store[name]
     }
 
-    pub fn resolve(&mut self, name: &str) -> Option<&Symbol> {
-        self.store.get(name)
+    pub fn resolve(&self, name: &str) -> Option<Rc<Symbol>> {
+        self.store.get(name).cloned().or_else(|| {
+            self.outer
+                .as_ref()
+                .and_then(|outer| outer.borrow().resolve(name))
+        })
     }
 }
 
@@ -70,6 +82,38 @@ mod tests {
                     index: 1,
                 },
             ),
+            (
+                "c".to_string(),
+                Symbol {
+                    name: "c".to_string(),
+                    scope: Scope::Local,
+                    index: 0,
+                },
+            ),
+            (
+                "d".to_string(),
+                Symbol {
+                    name: "d".to_string(),
+                    scope: Scope::Local,
+                    index: 1,
+                },
+            ),
+            (
+                "e".to_string(),
+                Symbol {
+                    name: "e".to_string(),
+                    scope: Scope::Local,
+                    index: 0,
+                },
+            ),
+            (
+                "f".to_string(),
+                Symbol {
+                    name: "f".to_string(),
+                    scope: Scope::Local,
+                    index: 1,
+                },
+            ),
         ]);
 
         let mut global = SymbolTable::new();
@@ -79,6 +123,22 @@ mod tests {
 
         let b = global.define("b");
         assert_eq!(b, &expected["b"]);
+
+        let mut first_local = SymbolTable::new_enclosed(Rc::new(RefCell::new(global)));
+
+        let c = first_local.define("c");
+        assert_eq!(c, &expected["c"]);
+
+        let d = first_local.define("d");
+        assert_eq!(d, &expected["d"]);
+
+        let mut second_local = SymbolTable::new_enclosed(Rc::new(RefCell::new(first_local)));
+
+        let e = second_local.define("e");
+        assert_eq!(e, &expected["e"]);
+
+        let f = second_local.define("f");
+        assert_eq!(f, &expected["f"]);
     }
 
     #[test]
@@ -106,7 +166,7 @@ mod tests {
             match result {
                 Some(result) => {
                     assert_eq!(
-                        result, sym,
+                        &*result, &*sym,
                         "expected {} to resolve to {:?}, got {:?}",
                         sym.name, sym, result
                     );
@@ -125,7 +185,7 @@ mod tests {
         global.define("a");
         global.define("b");
 
-        let mut local = SymbolTable::new_enclosed();
+        let mut local = SymbolTable::new_enclosed(Rc::new(RefCell::new(global)));
         local.define("c");
         local.define("d");
 
@@ -158,7 +218,7 @@ mod tests {
             match result {
                 Some(result) => {
                     assert_eq!(
-                        result, sym,
+                        &*result, &*sym,
                         "expected {} to resolve to {:?}, got {:?}",
                         sym.name, sym, result
                     );
@@ -173,21 +233,21 @@ mod tests {
 
     #[test]
     fn test_resolve_nested_local() {
-        let mut global = SymbolTable::new();
-        global.define("a");
-        global.define("b");
+        let global = Rc::new(RefCell::new(SymbolTable::new()));
+        global.borrow_mut().define("a");
+        global.borrow_mut().define("b");
 
-        let mut first_local = SymbolTable::new_enclosed();
-        first_local.define("c");
-        first_local.define("d");
+        let first_local = Rc::new(RefCell::new(SymbolTable::new_enclosed(global.clone())));
+        first_local.borrow_mut().define("c");
+        first_local.borrow_mut().define("d");
 
-        let mut second_local = SymbolTable::new_enclosed();
-        second_local.define("e");
-        second_local.define("f");
+        let second_local = Rc::new(RefCell::new(SymbolTable::new_enclosed(first_local.clone())));
+        second_local.borrow_mut().define("e");
+        second_local.borrow_mut().define("f");
 
         let tests = [
             (
-                &first_local,
+                first_local,
                 [
                     Symbol {
                         name: "a".to_string(),
@@ -212,7 +272,7 @@ mod tests {
                 ],
             ),
             (
-                &second_local,
+                second_local,
                 [
                     Symbol {
                         name: "a".to_string(),
@@ -239,15 +299,16 @@ mod tests {
         ];
 
         for (table, expected_symbols) in tests {
-            for symbol in expected_symbols {
+            for symbol in &expected_symbols {
+                let table = table.borrow();
                 let result = table.resolve(&symbol.name);
 
                 match result {
                     Some(result) => {
                         assert_eq!(
-                            result, symbol,
+                            &*result, &*symbol,
                             "expected {} to resolve to {:?}, got {:?}",
-                            symbol.name, expected_symbols, result
+                            symbol.name, symbol, result
                         );
                     }
                     None => {
