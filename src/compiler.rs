@@ -1212,7 +1212,7 @@ mod tests {
     fn run_compiler_tests(tests: &[CompilerTestCase]) {
         for test in tests {
             let program = parse(test.input);
-            let mut symbol_table = Rc::new(RefCell::new(SymbolTable::new()));
+            let symbol_table = Rc::new(RefCell::new(SymbolTable::new()));
             let mut constants = Vec::new();
             let mut compiler = Compiler::new(symbol_table, &mut constants);
 

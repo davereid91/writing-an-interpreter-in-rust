@@ -1,3 +1,5 @@
+use std::env;
+
 mod ast;
 pub mod builtins;
 pub mod code;
@@ -16,5 +18,11 @@ pub fn main() {
     println!("Hello! This is the Monkey programming language!");
     println!("Feel free to type in commands");
 
-    repl::start()
+    let args: Vec<String> = env::args().collect();
+
+    if args.len() > 1 {
+        repl::start_interpreter()
+    } else {
+        repl::start_compiler()
+    }
 }

@@ -1,10 +1,10 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use crate::{
-    code::{read_uint_16, Instructions, Opcode},
+    code::{read_uint_16, Opcode},
     compiler::Bytecode,
     frame::Frame,
-    object::{CompiledFn, Object},
+    object::Object,
 };
 
 const MAX_FRAMES: usize = 1024;
@@ -503,16 +503,12 @@ mod tests {
     use std::collections::HashMap;
 
     use crate::{
-        ast::Program, compiler::Compiler, lexer::Lexer, parser::Parser, symbol_table::SymbolTable,
+        ast::Program, compiler::Compiler, lexer::Lexer, object::CompiledFn, parser::Parser, symbol_table::SymbolTable
     };
 
     use super::*;
 
     enum ArrayOutput {
-        Int(Vec<i64>),
-    }
-
-    enum HashOutput {
         Int(Vec<i64>),
     }
 

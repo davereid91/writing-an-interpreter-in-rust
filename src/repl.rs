@@ -30,12 +30,11 @@ const MONKEY_FACE: &str = r#"            __,__
            '-----'
 "#;
 
-pub fn start() {
+pub fn start_compiler() {
     let stdin = io::stdin();
-    let env = Rc::new(RefCell::new(Environment::new()));
     let mut constants = Vec::new();
     let mut globals = Vec::with_capacity(GLOBALS_SIZE);
-    let mut symbol_table = Rc::new(RefCell::new(SymbolTable::new()));
+    let symbol_table = Rc::new(RefCell::new(SymbolTable::new()));
 
     print!("{}", PROMPT);
 
@@ -56,13 +55,6 @@ pub fn start() {
             let _ = stdout().flush();
             continue;
         }
-
-        // let evaluated = eval(Node::Program(program), Rc::clone(&env));
-        //
-        // match evaluated {
-        //     Ok(obj) => println!("{}", obj),
-        //     Err(err) => println!("{err}"),
-        // }
 
         let mut compiler = Compiler::new(symbol_table.clone(), &mut constants);
 
@@ -97,6 +89,42 @@ pub fn start() {
                 continue;
             }
         }
+        print!("{}", PROMPT);
+        let _ = stdout().flush();
+    }
+}
+
+pub fn start_interpreter() {
+    let stdin = io::stdin();
+    let env = Rc::new(RefCell::new(Environment::new()));
+
+    print!("{}", PROMPT);
+
+    let _ = stdout().flush();
+
+    for line in stdin.lock().lines().map_while(Result::ok) {
+        if line.is_empty() {
+            return;
+        }
+
+        let mut l = Lexer::new(line);
+        let mut p = Parser::new(&mut l);
+        let program = p.parse_program();
+
+        if !p.errors().is_empty() {
+            print_parser_errors(p.errors());
+            print!("{}", PROMPT);
+            let _ = stdout().flush();
+            continue;
+        }
+
+        let evaluated = eval(Node::Program(program), Rc::clone(&env));
+
+        match evaluated {
+            Ok(obj) => println!("{}", obj),
+            Err(err) => println!("{err}"),
+        }
+
         print!("{}", PROMPT);
         let _ = stdout().flush();
     }
