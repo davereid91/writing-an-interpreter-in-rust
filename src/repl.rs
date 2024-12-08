@@ -63,8 +63,9 @@ pub fn start_compiler() {
                 let bytecode = compiler.bytecode();
                 let main_fn = CompiledFn {
                     instructions: bytecode.instructions.to_vec(),
+                    num_locals: 0,
                 };
-                let main_frame = Frame::new(Rc::new(main_fn));
+                let main_frame = Frame::new(Rc::new(main_fn), 0);
                 let machine = VirtualMachine::new(main_frame, compiler.bytecode(), &mut globals);
                 let mut machine = machine.borrow_mut();
                 let run = machine.run();

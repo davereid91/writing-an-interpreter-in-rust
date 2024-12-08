@@ -288,8 +288,15 @@ impl<'a> Compiler<'a> {
                     self.emit(Opcode::OpReturn, &[]);
                 }
 
+                let num_locals = self.symbol_table.borrow().num_definitions;
                 let instructions = self.leave_scope();
-                let compiled_fn = Rc::new(Object::CompiledFn(CompiledFn { instructions }.into()));
+                let compiled_fn = Rc::new(Object::CompiledFn(
+                    CompiledFn {
+                        instructions,
+                        num_locals,
+                    }
+                    .into(),
+                ));
                 let constant = self.add_constant(compiled_fn);
 
                 self.emit(Opcode::OpConstant, &[constant]);
@@ -923,6 +930,7 @@ mod tests {
                                 make(Opcode::OpReturnValue, &[]),
                             ]
                             .concat(),
+                            num_locals: 0,
                         }
                         .into(),
                     )),
@@ -944,6 +952,7 @@ mod tests {
                                 make(Opcode::OpReturnValue, &[]),
                             ]
                             .concat(),
+                            num_locals: 0,
                         }
                         .into(),
                     )),
@@ -970,6 +979,7 @@ mod tests {
                                 make(Opcode::OpReturnValue, &[]),
                             ]
                             .concat(),
+                            num_locals: 0,
                         }
                         .into(),
                     )),
@@ -992,6 +1002,7 @@ mod tests {
                                 make(Opcode::OpReturnValue, &[]),
                             ]
                             .concat(),
+                            num_locals: 0,
                         }
                         .into(),
                     )),
@@ -1017,6 +1028,7 @@ mod tests {
             expected_constants: vec![Rc::new(Object::CompiledFn(
                 CompiledFn {
                     instructions: [make(Opcode::OpReturn, &[])].concat(),
+                    num_locals: 0,
                 }
                 .into(),
             ))],
@@ -1147,6 +1159,7 @@ mod tests {
                                 make(Opcode::OpReturnValue, &[]),
                             ]
                             .concat(),
+                            num_locals: 0,
                         }
                         .into(),
                     )),
@@ -1172,6 +1185,7 @@ mod tests {
                                 make(Opcode::OpReturnValue, &[]),
                             ]
                             .concat(),
+                            num_locals: 0,
                         }
                         .into(),
                     )),
@@ -1197,6 +1211,7 @@ mod tests {
                                 make(Opcode::OpReturnValue, &[]),
                             ]
                             .concat(),
+                            num_locals: 0,
                         }
                         .into(),
                     )),

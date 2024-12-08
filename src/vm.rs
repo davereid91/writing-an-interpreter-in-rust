@@ -1,7 +1,7 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use crate::{
-    code::{read_uint_16, Opcode},
+    code::{read_uint_16, read_uint_8, Opcode},
     compiler::Bytecode,
     frame::Frame,
     object::Object,
@@ -152,8 +152,11 @@ impl<'a> VirtualMachine<'a> {
 
                     match stack_top.as_ref() {
                         Object::CompiledFn(compiled_fn) => {
-                            let frame = Frame::new(compiled_fn.clone());
+                            let frame = Frame::new(compiled_fn.clone(), self.sp as isize);
+                            let new_sp =
+                                (frame.base_pointer + compiled_fn.num_locals as isize) as usize;
                             self.push_frame(frame);
+                            self.sp = new_sp;
                         }
                         unknown => return Err(format!("calling non function. got {}", unknown)),
                     }
@@ -161,19 +164,38 @@ impl<'a> VirtualMachine<'a> {
                 Opcode::OpReturnValue => {
                     let return_value = self.pop();
 
-                    self.pop_frame();
-                    self.pop();
+                    let frame = self.pop_frame();
+                    self.sp = (frame.base_pointer - 1) as usize;
 
                     self.push(&return_value)?;
                 }
                 Opcode::OpReturn => {
-                    self.pop_frame();
-                    self.pop();
+                    let frame = self.pop_frame();
+                    self.sp = (frame.base_pointer - 1) as usize;
 
                     NULL.with(|t| self.push(t))?;
                 }
-                Opcode::OpGetLocal => todo!(),
-                Opcode::OpSetLocal => todo!(),
+                Opcode::OpGetLocal => {
+                    let local_index = read_uint_8(&ins[ip + 1..]);
+                    self.current_frame_mut().ip += 1;
+
+                    let base_pointer = self.current_frame().base_pointer;
+
+                    let local = self
+                        .stack
+                        .get((base_pointer + local_index as isize) as usize)
+                        .expect("Local not found");
+
+                    self.push(&Rc::clone(local))?;
+                }
+                Opcode::OpSetLocal => {
+                    let local_index = read_uint_8(&ins[ip + 1..]);
+                    self.current_frame_mut().ip += 1;
+
+                    let index = (self.current_frame().base_pointer + local_index as isize) as usize;
+
+                    self.stack[index] = self.pop();
+                }
             }
         }
 
@@ -193,7 +215,14 @@ impl<'a> VirtualMachine<'a> {
             return Err("stack overflow".to_string());
         }
 
-        self.stack.insert(self.sp, o.clone());
+        // TODO: Find a better way to do this. We need to have blank gaps in the stack
+        // that can be filled with frame locals. See page 191 - 200. Rust doesn't let us have
+        // 'holey' vecs like JS so we need to initialise it with something.
+        if self.stack.len() <= self.sp {
+            self.stack.resize(self.sp + 1, Rc::new(Object::Null))
+        }
+
+        self.stack[self.sp] = o.clone();
         self.sp += 1;
 
         Ok(())
@@ -503,7 +532,8 @@ mod tests {
     use std::collections::HashMap;
 
     use crate::{
-        ast::Program, compiler::Compiler, lexer::Lexer, object::CompiledFn, parser::Parser, symbol_table::SymbolTable
+        ast::Program, compiler::Compiler, lexer::Lexer, object::CompiledFn, parser::Parser,
+        symbol_table::SymbolTable,
     };
 
     use super::*;
@@ -903,6 +933,48 @@ mod tests {
     }
 
     #[test]
+    fn test_calling_functions_with_bindings() {
+        let tests = [
+            VmTestCase {
+                input: "let one = fn() { let one = 1; one }; one()",
+                expected: ExpectedOutput::Int(1),
+            },
+            VmTestCase {
+                input:
+                    "let oneAndTwo = fn() { let one = 1; let two = 2; one + two; }; oneAndTwo();",
+                expected: ExpectedOutput::Int(3),
+            },
+            VmTestCase {
+                input: "
+                    let oneAndTwo = fn() { let one = 1; let two = 2; one + two; };
+                    let threeAndFour = fn() { let three = 3; let four = 4; three + four; };
+                    oneAndTwo() + threeAndFour();
+                ",
+                expected: ExpectedOutput::Int(10),
+            },
+            VmTestCase {
+                input: "
+                    let firstFoobar = fn() { let foobar = 50; foobar; };
+                    let secondFoobar = fn() { let foobar = 100; foobar; };
+                    firstFoobar() + secondFoobar();
+                ",
+                expected: ExpectedOutput::Int(150),
+            },
+            VmTestCase {
+                input: "
+                    let globalSeed = 50;
+                    let minusOne = fn() { let num = 1; globalSeed - num; }
+                    let minusTwo = fn() { let num = 2; globalSeed - num; }
+                    minusOne() + minusTwo();
+                ",
+                expected: ExpectedOutput::Int(97),
+            },
+        ];
+
+        run_vm_tests(&tests);
+    }
+
+    #[test]
     fn test_functions_with_return_statement() {
         let tests = [
             VmTestCase {
@@ -966,8 +1038,9 @@ mod tests {
             let mut globals = Vec::new();
             let main_fn = CompiledFn {
                 instructions: bytecode.instructions.to_vec(),
+                num_locals: 0,
             };
-            let main_frame = Frame::new(Rc::new(main_fn));
+            let main_frame = Frame::new(Rc::new(main_fn), 0);
             let vm = VirtualMachine::new(main_frame, bytecode, &mut globals);
             let mut vm = vm.borrow_mut();
 

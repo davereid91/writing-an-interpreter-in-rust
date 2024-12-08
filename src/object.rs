@@ -32,6 +32,7 @@ pub struct Fn {
 #[derive(Debug)]
 pub struct CompiledFn {
     pub instructions: Instructions,
+    pub num_locals: usize,
 }
 
 pub type Env = Rc<RefCell<Environment>>;
