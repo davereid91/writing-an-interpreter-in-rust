@@ -960,9 +960,9 @@ mod tests {
     fn run_vm_tests(tests: &[VmTestCase]) {
         for test in tests {
             let program = parse(test.input);
-            let mut symbol_table = SymbolTable::new();
+            let symbol_table = Rc::new(RefCell::new(SymbolTable::new()));
             let mut constants = Vec::new();
-            let mut compiler = Compiler::new(&mut symbol_table, &mut constants);
+            let mut compiler = Compiler::new(symbol_table, &mut constants);
 
             compiler.compile(program).expect("Compiler error");
 

@@ -35,7 +35,7 @@ pub fn start() {
     let env = Rc::new(RefCell::new(Environment::new()));
     let mut constants = Vec::new();
     let mut globals = Vec::with_capacity(GLOBALS_SIZE);
-    let mut symbol_table = SymbolTable::new();
+    let mut symbol_table = Rc::new(RefCell::new(SymbolTable::new()));
 
     print!("{}", PROMPT);
 
@@ -64,7 +64,7 @@ pub fn start() {
         //     Err(err) => println!("{err}"),
         // }
 
-        let mut compiler = Compiler::new(&mut symbol_table, &mut constants);
+        let mut compiler = Compiler::new(symbol_table.clone(), &mut constants);
 
         match compiler.compile(program) {
             Ok(_) => {

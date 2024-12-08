@@ -1,7 +1,7 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 #[derive(Clone, Copy, Eq, PartialEq, Debug)]
-enum Scope {
+pub enum Scope {
     Global,
     Local,
 }
@@ -9,12 +9,12 @@ enum Scope {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Symbol {
     name: String,
-    scope: Scope,
+    pub scope: Scope,
     pub index: usize,
 }
 
 pub struct SymbolTable {
-    outer: Option<Rc<RefCell<SymbolTable>>>,
+    pub outer: Option<Rc<RefCell<SymbolTable>>>,
     store: HashMap<String, Rc<Symbol>>,
     num_definitions: usize,
 }

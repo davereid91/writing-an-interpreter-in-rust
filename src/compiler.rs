@@ -1,7 +1,8 @@
 use crate::ast::{BlockStatement, Expression, Program, Statement};
 use crate::code::{make, Instructions, Opcode};
 use crate::object::{CompiledFn, Object};
-use crate::symbol_table::SymbolTable;
+use crate::symbol_table::{Scope, SymbolTable};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 pub type CompilerError = String;
@@ -14,7 +15,7 @@ pub struct CompilationScope {
 
 pub struct Compiler<'a> {
     constants: &'a mut Vec<Rc<Object>>,
-    symbol_table: &'a mut SymbolTable,
+    symbol_table: Rc<RefCell<SymbolTable>>,
     scopes: Vec<CompilationScope>,
     scope_index: isize,
 }
@@ -40,7 +41,7 @@ impl CompilationScope {
 }
 
 impl<'a> Compiler<'a> {
-    pub fn new(s: &'a mut SymbolTable, constants: &'a mut Vec<Rc<Object>>) -> Self {
+    pub fn new(s: Rc<RefCell<SymbolTable>>, constants: &'a mut Vec<Rc<Object>>) -> Self {
         let main_scope = CompilationScope::new();
 
         Self {
@@ -75,6 +76,10 @@ impl<'a> Compiler<'a> {
 
         self.scopes.push(scope);
         self.scope_index += 1;
+
+        self.symbol_table = Rc::new(RefCell::new(SymbolTable::new_enclosed(
+            self.symbol_table.clone(),
+        )));
     }
 
     fn leave_scope(&mut self) -> Instructions {
@@ -84,6 +89,13 @@ impl<'a> Compiler<'a> {
             .expect("scopes vec is empty, so we have nothing to pop");
 
         self.scope_index -= 1;
+
+        let symbol_table = Rc::clone(&self.symbol_table);
+
+        if let Some(outer_symbol_table) = symbol_table.borrow().outer.as_ref() {
+            self.symbol_table = Rc::clone(&outer_symbol_table);
+        }
+
         scope.instructions
     }
 
@@ -100,10 +112,18 @@ impl<'a> Compiler<'a> {
             Statement::Let(let_statement) => {
                 self.eval_expression(&let_statement.value)?;
 
-                let symbol = self.symbol_table.define(&let_statement.name.value);
-                let index = symbol.index;
+                let (symbol_scope, symbol_index) = {
+                    let mut symbol_table = self.symbol_table.borrow_mut();
+                    let symbol = symbol_table.define(&let_statement.name.value);
 
-                self.emit(Opcode::OpSetGlobal, &[index]);
+                    (symbol.scope, symbol.index)
+                };
+
+                if symbol_scope == Scope::Global {
+                    self.emit(Opcode::OpSetGlobal, &[symbol_index]);
+                } else {
+                    self.emit(Opcode::OpSetLocal, &[symbol_index]);
+                }
 
                 Ok(())
             }
@@ -142,15 +162,19 @@ impl<'a> Compiler<'a> {
     fn eval_expression(&mut self, expression: &Expression) -> Result<(), CompilerError> {
         match expression {
             Expression::Identifier(identifier) => {
-                match self.symbol_table.resolve(&identifier.value) {
-                    Some(symbol) => {
-                        let index = symbol.index;
-                        self.emit(Opcode::OpGetGlobal, &[index]);
+                let resolved_symbol = self.symbol_table.borrow().resolve(&identifier.value);
 
-                        Ok(())
+                if let Some(resolved_symbol) = resolved_symbol {
+                    if resolved_symbol.scope == Scope::Global {
+                        self.emit(Opcode::OpGetGlobal, &[resolved_symbol.index]);
+                    } else {
+                        self.emit(Opcode::OpGetLocal, &[resolved_symbol.index]);
                     }
-                    None => Err(format!("undefined variable {}", identifier.value)),
+
+                    return Ok(());
                 }
+
+                Err(format!("undefined variable {}", identifier.value))
             }
             Expression::IntegerLiteral(integer_literal) => {
                 let int = Rc::new(Object::Integer(integer_literal.value));
@@ -1005,9 +1029,9 @@ mod tests {
 
     #[test]
     fn test_compiler_scopes() {
-        let mut symbol_table = SymbolTable::new();
+        let global_symbol_table = Rc::new(RefCell::new(SymbolTable::new()));
         let mut constants = Vec::new();
-        let mut compiler = Compiler::new(&mut symbol_table, &mut constants);
+        let mut compiler = Compiler::new(global_symbol_table, &mut constants);
 
         assert_eq!(
             compiler.scope_index, 0,
@@ -1048,6 +1072,11 @@ mod tests {
             None => panic!("last_ins.opcode is none."),
         }
 
+        // assert_eq!(
+        //     compiler.symbol_table.outer, global_symbol_table,
+        //     "compiler did not enclose symbol_table"
+        // );
+
         compiler.leave_scope();
 
         assert_eq!(
@@ -1055,6 +1084,16 @@ mod tests {
             "Scope index wrong. Got {}, want {}",
             compiler.scope_index, 0
         );
+
+        // assert_eq!(
+        //     compiler.symbol_table, global_symbol_table,
+        //     "compiler did not restore global symbol_table"
+        // );
+
+        // assert_eq!(
+        //     compiler.symbol_table.outer, None,
+        //     "compiler modifiied global symbol table incorrectly"
+        // );
 
         compiler.emit(Opcode::OpAdd, &[]);
 
@@ -1173,9 +1212,9 @@ mod tests {
     fn run_compiler_tests(tests: &[CompilerTestCase]) {
         for test in tests {
             let program = parse(test.input);
-            let mut symbol_table = SymbolTable::new();
+            let mut symbol_table = Rc::new(RefCell::new(SymbolTable::new()));
             let mut constants = Vec::new();
-            let mut compiler = Compiler::new(&mut symbol_table, &mut constants);
+            let mut compiler = Compiler::new(symbol_table, &mut constants);
 
             compiler.compile(program).expect("Compiler error");
 
