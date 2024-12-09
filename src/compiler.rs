@@ -278,6 +278,11 @@ impl<'a> Compiler<'a> {
             }
             Expression::FnLiteral(fn_literal) => {
                 self.enter_scope();
+
+                for param in &fn_literal.parameters {
+                    self.symbol_table.borrow_mut().define(&param.value);
+                }
+
                 self.eval_block_statement(&fn_literal.body)?;
 
                 if self.last_instruction_is(Opcode::OpPop) {
@@ -305,7 +310,12 @@ impl<'a> Compiler<'a> {
             }
             Expression::Call(call_expression) => {
                 self.eval_expression(&call_expression.function)?;
-                self.emit(Opcode::OpCall, &[]);
+
+                for arg in &call_expression.arguments {
+                    self.eval_expression(&arg)?;
+                }
+
+                self.emit(Opcode::OpCall, &[call_expression.arguments.len()]);
 
                 Ok(())
             }
@@ -986,7 +996,7 @@ mod tests {
                 ],
                 expected_instructions: [
                     make(Opcode::OpConstant, &[1]),
-                    make(Opcode::OpCall, &[]),
+                    make(Opcode::OpCall, &[0]),
                     make(Opcode::OpPop, &[]),
                 ]
                 .concat(),
@@ -1011,7 +1021,67 @@ mod tests {
                     make(Opcode::OpConstant, &[1]),
                     make(Opcode::OpSetGlobal, &[0]),
                     make(Opcode::OpGetGlobal, &[0]),
-                    make(Opcode::OpCall, &[]),
+                    make(Opcode::OpCall, &[0]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "let oneArg = fn(a) { a }; oneArg(24);",
+                expected_constants: vec![
+                    Rc::new(Object::CompiledFn(
+                        CompiledFn {
+                            instructions: [
+                                make(Opcode::OpGetLocal, &[0]),
+                                make(Opcode::OpReturnValue, &[]),
+                            ]
+                            .concat(),
+                            num_locals: 0,
+                        }
+                        .into(),
+                    )),
+                    Rc::new(Object::Integer(24)),
+                ],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpSetGlobal, &[0]),
+                    make(Opcode::OpGetGlobal, &[0]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpCall, &[1]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "let manyArg = fn(a, b, c) { a; b; c }; manyArg(24, 25, 26);",
+                expected_constants: vec![
+                    Rc::new(Object::CompiledFn(
+                        CompiledFn {
+                            instructions: [
+                                make(Opcode::OpGetLocal, &[0]),
+                                make(Opcode::OpPop, &[]),
+                                make(Opcode::OpGetLocal, &[1]),
+                                make(Opcode::OpPop, &[]),
+                                make(Opcode::OpGetLocal, &[2]),
+                                make(Opcode::OpReturnValue, &[]),
+                            ]
+                            .concat(),
+                            num_locals: 0,
+                        }
+                        .into(),
+                    )),
+                    Rc::new(Object::Integer(24)),
+                    Rc::new(Object::Integer(25)),
+                    Rc::new(Object::Integer(26)),
+                ],
+                expected_instructions: [
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpSetGlobal, &[0]),
+                    make(Opcode::OpGetGlobal, &[0]),
+                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpConstant, &[2]),
+                    make(Opcode::OpConstant, &[3]),
+                    make(Opcode::OpCall, &[3]),
                     make(Opcode::OpPop, &[]),
                 ]
                 .concat(),

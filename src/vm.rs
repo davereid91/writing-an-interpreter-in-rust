@@ -148,6 +148,7 @@ impl<'a> VirtualMachine<'a> {
                     self.execute_index_expression(left, index)?;
                 }
                 Opcode::OpCall => {
+                    self.current_frame_mut().ip += 1;
                     let stack_top = self.stack_top().expect("Stack is empty");
 
                     match stack_top.as_ref() {

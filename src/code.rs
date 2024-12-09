@@ -157,7 +157,7 @@ lazy_static! {
             Opcode::OpCall,
             Definition {
                 name: "OpCall",
-                operand_width: &[]
+                operand_width: &[1]
             }
         ),
         (
