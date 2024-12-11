@@ -148,19 +148,10 @@ impl<'a> VirtualMachine<'a> {
                     self.execute_index_expression(left, index)?;
                 }
                 Opcode::OpCall => {
+                    let num_args = read_uint_8(&ins[ip + 1..]);
                     self.current_frame_mut().ip += 1;
-                    let stack_top = self.stack_top().expect("Stack is empty");
 
-                    match stack_top.as_ref() {
-                        Object::CompiledFn(compiled_fn) => {
-                            let frame = Frame::new(compiled_fn.clone(), self.sp as isize);
-                            let new_sp =
-                                (frame.base_pointer + compiled_fn.num_locals as isize) as usize;
-                            self.push_frame(frame);
-                            self.sp = new_sp;
-                        }
-                        unknown => return Err(format!("calling non function. got {}", unknown)),
-                    }
+                    self.call_function(num_args)?;
                 }
                 Opcode::OpReturnValue => {
                     let return_value = self.pop();
@@ -525,6 +516,22 @@ impl<'a> VirtualMachine<'a> {
         self.frames_index -= 1;
 
         frame
+    }
+
+    fn call_function(&mut self, num_args: u8) -> Result<(), VirtualMachineError> {
+        let stack_fn = &self.stack[self.sp - 1 - num_args as usize];
+
+        match stack_fn.as_ref() {
+            Object::CompiledFn(compiled_fn) => {
+                let frame = Frame::new(compiled_fn.clone(), self.sp as isize - num_args as isize);
+                let new_sp = (frame.base_pointer + compiled_fn.num_locals as isize) as usize;
+                self.push_frame(frame);
+                self.sp = new_sp;
+
+                Ok(())
+            }
+            unknown => return Err(format!("calling non function. got {}", unknown)),
+        }
     }
 }
 
@@ -1022,6 +1029,147 @@ mod tests {
                 ",
             expected: ExpectedOutput::Int(1),
         }];
+
+        run_vm_tests(&tests);
+    }
+
+    #[test]
+    fn test_calling_functions_with_arguments_and_bindings() {
+        let tests = [
+            VmTestCase {
+                input: "let identity = fn(a) { a; }; identity(4);",
+                expected: ExpectedOutput::Int(4),
+            },
+            VmTestCase {
+                input: "let sum = fn(a, b) { a + b }; sum(1, 2);",
+                expected: ExpectedOutput::Int(3),
+            },
+            VmTestCase {
+                input: "
+                    let sum = fn(a, b) {
+                        let c = a + b;
+                        c;
+                    };
+                    
+                    sum(1, 2);
+                ",
+                expected: ExpectedOutput::Int(3),
+            },
+            VmTestCase {
+                input: "
+                    let sum = fn(a, b) {
+                        let c = a + b;
+                        c;
+                    };
+                    
+                    sum(1, 2) + sum(3, 4);
+                ",
+                expected: ExpectedOutput::Int(10),
+            },
+            VmTestCase {
+                input: "
+                    let sum = fn(a, b) {
+                        let c = a + b;
+                        c;
+                    };
+                    
+                    let outer = fn () {
+                        sum(1, 2) + sum(3, 4);
+                    };
+                    
+                    outer();
+                ",
+                expected: ExpectedOutput::Int(10),
+            },
+            VmTestCase {
+                input: "
+                    let globalNum = 10;
+                    
+                    let sum = fn(a, b) {
+                        let c = a + b;
+                        c + globalNum;
+                    };
+                    
+                    let outer = fn () {
+                        sum(1, 2) + sum(3, 4) + globalNum;
+                    };
+                    
+                    outer() + globalNum;
+                ",
+                expected: ExpectedOutput::Int(50),
+            },
+        ];
+
+        run_vm_tests(&tests);
+    }
+
+    #[test]
+    fn test_calling_functions_with_wrong_arguments() {
+        todo!();
+        let tests = [
+            VmTestCase {
+                input: "let identity = fn(a) { a; }; identity(4);",
+                expected: ExpectedOutput::Int(4),
+            },
+            VmTestCase {
+                input: "let sum = fn(a, b) { a + b }; sum(1, 2);",
+                expected: ExpectedOutput::Int(3),
+            },
+            VmTestCase {
+                input: "
+                    let sum = fn(a, b) {
+                        let c = a + b;
+                        c;
+                    };
+                    
+                    sum(1, 2);
+                ",
+                expected: ExpectedOutput::Int(3),
+            },
+            VmTestCase {
+                input: "
+                    let sum = fn(a, b) {
+                        let c = a + b;
+                        c;
+                    };
+                    
+                    sum(1, 2) + sum(3, 4);
+                ",
+                expected: ExpectedOutput::Int(10),
+            },
+            VmTestCase {
+                input: "
+                    let sum = fn(a, b) {
+                        let c = a + b;
+                        c;
+                    };
+                    
+                    let outer = fn () {
+                        sum(1, 2) + sum(3, 4);
+                    };
+                    
+                    outer();
+                ",
+                expected: ExpectedOutput::Int(10),
+            },
+            VmTestCase {
+                input: "
+                    let globalNum = 10;
+                    
+                    let sum = fn(a, b) {
+                        let c = a + b;
+                        c + globalNum;
+                    };
+                    
+                    let outer = fn () {
+                        sum(1, 2) + sum(3, 4) + globalNum;
+                    };
+                    
+                    outer() + globalNum;
+                ",
+                expected: ExpectedOutput::Int(50),
+            },
+        ];
 
         run_vm_tests(&tests);
     }
