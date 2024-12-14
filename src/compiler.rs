@@ -294,11 +294,13 @@ impl<'a> Compiler<'a> {
                 }
 
                 let num_locals = self.symbol_table.borrow().num_definitions;
+                let num_parameters = fn_literal.parameters.len();
                 let instructions = self.leave_scope();
                 let compiled_fn = Rc::new(Object::CompiledFn(
                     CompiledFn {
                         instructions,
                         num_locals,
+                        num_parameters,
                     }
                     .into(),
                 ));
@@ -941,6 +943,7 @@ mod tests {
                             ]
                             .concat(),
                             num_locals: 0,
+                            num_parameters: 0,
                         }
                         .into(),
                     )),
@@ -963,6 +966,7 @@ mod tests {
                             ]
                             .concat(),
                             num_locals: 0,
+                            num_parameters: 0,
                         }
                         .into(),
                     )),
@@ -990,6 +994,7 @@ mod tests {
                             ]
                             .concat(),
                             num_locals: 0,
+                            num_parameters: 0,
                         }
                         .into(),
                     )),
@@ -1013,6 +1018,7 @@ mod tests {
                             ]
                             .concat(),
                             num_locals: 0,
+                            num_parameters: 0,
                         }
                         .into(),
                     )),
@@ -1037,6 +1043,7 @@ mod tests {
                             ]
                             .concat(),
                             num_locals: 0,
+                            num_parameters: 0,
                         }
                         .into(),
                     )),
@@ -1067,6 +1074,7 @@ mod tests {
                             ]
                             .concat(),
                             num_locals: 0,
+                            num_parameters: 0,
                         }
                         .into(),
                     )),
@@ -1099,6 +1107,7 @@ mod tests {
                 CompiledFn {
                     instructions: [make(Opcode::OpReturn, &[])].concat(),
                     num_locals: 0,
+                    num_parameters: 0,
                 }
                 .into(),
             ))],
@@ -1230,6 +1239,7 @@ mod tests {
                             ]
                             .concat(),
                             num_locals: 0,
+                            num_parameters: 0,
                         }
                         .into(),
                     )),
@@ -1256,6 +1266,7 @@ mod tests {
                             ]
                             .concat(),
                             num_locals: 0,
+                            num_parameters: 0,
                         }
                         .into(),
                     )),
@@ -1282,6 +1293,7 @@ mod tests {
                             ]
                             .concat(),
                             num_locals: 0,
+                            num_parameters: 0,
                         }
                         .into(),
                     )),

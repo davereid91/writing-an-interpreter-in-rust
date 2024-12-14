@@ -33,6 +33,7 @@ pub struct Fn {
 pub struct CompiledFn {
     pub instructions: Instructions,
     pub num_locals: usize,
+    pub num_parameters: usize,
 }
 
 pub type Env = Rc<RefCell<Environment>>;

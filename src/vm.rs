@@ -523,6 +523,13 @@ impl<'a> VirtualMachine<'a> {
 
         match stack_fn.as_ref() {
             Object::CompiledFn(compiled_fn) => {
+                if num_args as usize != compiled_fn.num_parameters {
+                    return Err(format!(
+                        "wrong number of arguments: want={}, got={}",
+                        compiled_fn.num_parameters, num_args
+                    ));
+                }
+
                 let frame = Frame::new(compiled_fn.clone(), self.sp as isize - num_args as isize);
                 let new_sp = (frame.base_pointer + compiled_fn.num_locals as isize) as usize;
                 self.push_frame(frame);
@@ -556,6 +563,7 @@ mod tests {
         String(String),
         Array(ArrayOutput),
         Hash(HashMap<Rc<Object>, Rc<Object>>),
+        Err(String),
         Null,
     }
 
@@ -1105,73 +1113,60 @@ mod tests {
 
     #[test]
     fn test_calling_functions_with_wrong_arguments() {
-        todo!();
         let tests = [
             VmTestCase {
-                input: "let identity = fn(a) { a; }; identity(4);",
-                expected: ExpectedOutput::Int(4),
+                input: "fn() { 1; }(1)",
+                expected: ExpectedOutput::Err(
+                    "wrong number of arguments: want=0, got=1".to_string(),
+                ),
             },
             VmTestCase {
-                input: "let sum = fn(a, b) { a + b }; sum(1, 2);",
-                expected: ExpectedOutput::Int(3),
+                input: "fn(a) { a; }();",
+                expected: ExpectedOutput::Err(
+                    "wrong number of arguments: want=1, got=0".to_string(),
+                ),
             },
             VmTestCase {
-                input: "
-                    let sum = fn(a, b) {
-                        let c = a + b;
-                        c;
-                    };
-                    
-                    sum(1, 2);
-                ",
-                expected: ExpectedOutput::Int(3),
-            },
-            VmTestCase {
-                input: "
-                    let sum = fn(a, b) {
-                        let c = a + b;
-                        c;
-                    };
-                    
-                    sum(1, 2) + sum(3, 4);
-                ",
-                expected: ExpectedOutput::Int(10),
-            },
-            VmTestCase {
-                input: "
-                    let sum = fn(a, b) {
-                        let c = a + b;
-                        c;
-                    };
-                    
-                    let outer = fn () {
-                        sum(1, 2) + sum(3, 4);
-                    };
-                    
-                    outer();
-                ",
-                expected: ExpectedOutput::Int(10),
-            },
-            VmTestCase {
-                input: "
-                    let globalNum = 10;
-                    
-                    let sum = fn(a, b) {
-                        let c = a + b;
-                        c + globalNum;
-                    };
-                    
-                    let outer = fn () {
-                        sum(1, 2) + sum(3, 4) + globalNum;
-                    };
-                    
-                    outer() + globalNum;
-                ",
-                expected: ExpectedOutput::Int(50),
+                input: "fn(a, b) { a + b; }(1);",
+                expected: ExpectedOutput::Err(
+                    "wrong number of arguments: want=2, got=1".to_string(),
+                ),
             },
         ];
 
-        run_vm_tests(&tests);
+        for test in tests {
+            let program = parse(test.input);
+            let symbol_table = Rc::new(RefCell::new(SymbolTable::new()));
+            let mut constants = Vec::new();
+            let mut compiler = Compiler::new(symbol_table, &mut constants);
+
+            compiler.compile(program).expect("Compiler error");
+
+            let bytecode = compiler.bytecode();
+            let mut globals = Vec::new();
+            let main_fn = CompiledFn {
+                instructions: bytecode.instructions.to_vec(),
+                num_locals: 0,
+                num_parameters: 0,
+            };
+            let main_frame = Frame::new(Rc::new(main_fn), 0);
+            let vm = VirtualMachine::new(main_frame, bytecode, &mut globals);
+            let mut vm = vm.borrow_mut();
+
+            match vm.run() {
+                Ok(_) => {
+                    panic!("expected VM error but resulted in none.");
+                }
+                Err(vm_err) => match test.expected {
+                    ExpectedOutput::Err(expected_err) => assert_eq!(
+                        vm_err, expected_err,
+                        "wrong VM error. want={}, got={}",
+                        expected_err, vm_err
+                    ),
+                    _ => panic!("Expected an err"),
+                },
+            }
+        }
     }
 
     fn run_vm_tests(tests: &[VmTestCase]) {
@@ -1188,6 +1183,7 @@ mod tests {
             let main_fn = CompiledFn {
                 instructions: bytecode.instructions.to_vec(),
                 num_locals: 0,
+                num_parameters: 0,
             };
             let main_frame = Frame::new(Rc::new(main_fn), 0);
             let vm = VirtualMachine::new(main_frame, bytecode, &mut globals);
@@ -1209,6 +1205,7 @@ mod tests {
             ExpectedOutput::Array(array) => test_array_object(array, &actual),
             ExpectedOutput::Hash(hash) => test_hash_object(hash, &actual),
             ExpectedOutput::Null => test_null_object(&actual),
+            _ => panic!("Unknown object"),
         }
     }
 
