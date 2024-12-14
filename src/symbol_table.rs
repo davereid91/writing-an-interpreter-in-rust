@@ -4,6 +4,7 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc};
 pub enum Scope {
     Global,
     Local,
+    BuiltIn,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -56,6 +57,16 @@ impl SymbolTable {
                 .as_ref()
                 .and_then(|outer| outer.borrow().resolve(name))
         })
+    }
+
+    pub fn define_builtin(&mut self, index: usize, name: String) {
+        let symbol = Symbol {
+            name: name.clone(),
+            index,
+            scope: Scope::BuiltIn,
+        };
+
+        self.store.insert(name, Rc::new(symbol));
     }
 }
 
@@ -315,6 +326,57 @@ mod tests {
                         eprintln!("name {} not resolvable", symbol.name);
                         continue;
                     }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_define_resolve_builtins() {
+        let global = Rc::new(RefCell::new(SymbolTable::new()));
+
+        let first_local = Rc::new(RefCell::new(SymbolTable::new_enclosed(global.clone())));
+        let second_local = Rc::new(RefCell::new(SymbolTable::new_enclosed(first_local.clone())));
+
+        let tests = [
+            Symbol {
+                name: "a".to_string(),
+                scope: Scope::BuiltIn,
+                index: 0,
+            },
+            Symbol {
+                name: "b".to_string(),
+                scope: Scope::BuiltIn,
+                index: 1,
+            },
+            Symbol {
+                name: "c".to_string(),
+                scope: Scope::BuiltIn,
+                index: 2,
+            },
+            Symbol {
+                name: "d".to_string(),
+                scope: Scope::BuiltIn,
+                index: 3,
+            },
+        ];
+
+        for (i, v) in tests.iter().enumerate() {
+            global.borrow_mut().define_builtin(i, v.name.to_string());
+        }
+
+        for table in &[global, first_local, second_local] {
+            for symbol in &tests {
+                match table.borrow().resolve(&symbol.name) {
+                    Some(result) => assert_eq!(
+                        result.as_ref(),
+                        symbol,
+                        "expected {} to resolve to {:?}, got={:?}",
+                        symbol.name,
+                        symbol,
+                        result.as_ref()
+                    ),
+                    None => panic!("name {} not resolvable", symbol.name),
                 }
             }
         }

@@ -1,23 +1,22 @@
 use lazy_static::lazy_static;
 use std::{collections::HashMap, rc::Rc};
 
-use crate::{
-    evaluator::EvalError,
-    object::{BuiltInFunction, Object},
-};
+use super::{BuiltInFunction, Object};
+
+type BuiltInErr = String;
 
 lazy_static! {
-    pub static ref BUILTINS: HashMap<&'static str, BuiltInFunction> = HashMap::from([
-        ("len", len as BuiltInFunction),
-        ("first", first as BuiltInFunction),
-        ("last", last as BuiltInFunction),
-        ("rest", rest as BuiltInFunction),
-        ("push", push as BuiltInFunction),
-        ("puts", puts as BuiltInFunction),
+    pub static ref BUILTINS: HashMap<&'static str, (BuiltInFunction, usize)> = HashMap::from([
+        ("len", (len as BuiltInFunction, 0)),
+        ("puts", (puts as BuiltInFunction, 1)),
+        ("first", (first as BuiltInFunction, 2)),
+        ("last", (last as BuiltInFunction, 3)),
+        ("rest", (rest as BuiltInFunction, 4)),
+        ("push", (push as BuiltInFunction, 5)),
     ]);
 }
 
-fn len(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
+fn len(args: Vec<Rc<Object>>) -> Result<Rc<Object>, BuiltInErr> {
     if args.len() != 1 {
         return Err(format!(
             "wrong number of arguments. got={}, want=1",
@@ -35,7 +34,7 @@ fn len(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
     }
 }
 
-fn first(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
+fn first(args: Vec<Rc<Object>>) -> Result<Rc<Object>, BuiltInErr> {
     if args.len() != 1 {
         return Err(format!(
             "wrong number of arguments. got={}, want=1",
@@ -58,7 +57,7 @@ fn first(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
     }
 }
 
-fn last(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
+fn last(args: Vec<Rc<Object>>) -> Result<Rc<Object>, BuiltInErr> {
     if args.len() != 1 {
         return Err(format!(
             "wrong number of arguments. got={}, want=1",
@@ -81,7 +80,7 @@ fn last(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
     }
 }
 
-fn rest(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
+fn rest(args: Vec<Rc<Object>>) -> Result<Rc<Object>, BuiltInErr> {
     if args.len() != 1 {
         return Err(format!(
             "wrong number of arguments. got={}, want=1",
@@ -111,7 +110,7 @@ fn rest(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
     }
 }
 
-fn push(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
+fn push(args: Vec<Rc<Object>>) -> Result<Rc<Object>, BuiltInErr> {
     if args.len() != 2 {
         return Err(format!(
             "wrong number of arguments. got={}, want=2",
@@ -137,7 +136,7 @@ fn push(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
     }
 }
 
-fn puts(args: Vec<Rc<Object>>) -> Result<Rc<Object>, EvalError> {
+fn puts(args: Vec<Rc<Object>>) -> Result<Rc<Object>, BuiltInErr> {
     for arg in args {
         println!("{arg}");
     }

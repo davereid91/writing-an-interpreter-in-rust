@@ -188,6 +188,13 @@ lazy_static! {
                 operand_width: &[1]
             }
         ),
+        (
+            Opcode::OpGetBuiltIn,
+            Definition {
+                name: "OpGetBuiltIn",
+                operand_width: &[1]
+            }
+        ),
     ]);
 }
 
@@ -221,6 +228,7 @@ pub enum Opcode {
     OpReturn,
     OpGetLocal,
     OpSetLocal,
+    OpGetBuiltIn,
 }
 
 pub struct Definition<'a> {
@@ -257,6 +265,7 @@ impl Display for Opcode {
             Opcode::OpReturn => write!(f, "OpReturn"),
             Opcode::OpGetLocal => write!(f, "OpGetLocal"),
             Opcode::OpSetLocal => write!(f, "OpSetLocal"),
+            Opcode::OpGetBuiltIn => write!(f, "OpGetBuiltIn"),
         }
     }
 }
@@ -292,6 +301,7 @@ impl TryFrom<u8> for Opcode {
             23 => Ok(Self::OpReturn),
             24 => Ok(Self::OpGetLocal),
             25 => Ok(Self::OpSetLocal),
+            26 => Ok(Self::OpGetBuiltIn),
             _ => Err("Conversion of Opcode from u8 failed"),
         }
     }

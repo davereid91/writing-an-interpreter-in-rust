@@ -1,8 +1,8 @@
+use crate::object::builtins::BUILTINS;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use crate::{
     ast::{BlockStatement, Expression, Identifier, Node, Statement},
-    builtins::BUILTINS,
     object::{Env, Environment, Fn, Object},
 };
 
@@ -283,7 +283,7 @@ fn eval_identifier(ident: Identifier, env: Env) -> Result<Rc<Object>, EvalError>
         return Ok(obj.clone());
     };
 
-    if let Some(builtin) = BUILTINS.get(&ident.value.as_str()) {
+    if let Some((builtin, _)) = BUILTINS.get(&ident.value.as_str()) {
         return Ok(Rc::new(Object::BuiltIn(*builtin)));
     }
 

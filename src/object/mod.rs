@@ -1,3 +1,5 @@
+pub mod builtins;
+
 use std::{cell::RefCell, collections::HashMap, fmt::Display, hash::Hash, rc::Rc};
 
 use crate::{

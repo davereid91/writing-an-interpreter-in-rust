@@ -188,6 +188,7 @@ impl<'a> VirtualMachine<'a> {
 
                     self.stack[index] = self.pop();
                 }
+                Opcode::OpGetBuiltIn => todo!(),
             }
         }
 

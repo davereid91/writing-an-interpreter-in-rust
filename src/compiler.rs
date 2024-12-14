@@ -1,7 +1,8 @@
 use crate::ast::{BlockStatement, Expression, Program, Statement};
 use crate::code::{make, Instructions, Opcode};
+use crate::object::builtins::BUILTINS;
 use crate::object::{CompiledFn, Object};
-use crate::symbol_table::{Scope, SymbolTable};
+use crate::symbol_table::{Scope, Symbol, SymbolTable};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -43,6 +44,10 @@ impl CompilationScope {
 impl<'a> Compiler<'a> {
     pub fn new(s: Rc<RefCell<SymbolTable>>, constants: &'a mut Vec<Rc<Object>>) -> Self {
         let main_scope = CompilationScope::new();
+
+        for (name, (_, index)) in BUILTINS.iter() {
+            s.borrow_mut().define_builtin(*index, name.to_string());
+        }
 
         Self {
             constants,
@@ -165,11 +170,7 @@ impl<'a> Compiler<'a> {
                 let resolved_symbol = self.symbol_table.borrow().resolve(&identifier.value);
 
                 if let Some(resolved_symbol) = resolved_symbol {
-                    if resolved_symbol.scope == Scope::Global {
-                        self.emit(Opcode::OpGetGlobal, &[resolved_symbol.index]);
-                    } else {
-                        self.emit(Opcode::OpGetLocal, &[resolved_symbol.index]);
-                    }
+                    self.load_symbol(resolved_symbol);
 
                     return Ok(());
                 }
@@ -440,6 +441,14 @@ impl<'a> Compiler<'a> {
         let new_instruction = make(op, &[operand]);
 
         self.replace_instruction(op_pos, &new_instruction);
+    }
+
+    fn load_symbol(&mut self, s: Rc<Symbol>) {
+        match s.scope {
+            Scope::Global => self.emit(Opcode::OpGetGlobal, &[s.index]),
+            Scope::Local => self.emit(Opcode::OpGetLocal, &[s.index]),
+            Scope::BuiltIn => self.emit(Opcode::OpGetBuiltIn, &[s.index]),
+        };
     }
 }
 
@@ -1299,6 +1308,49 @@ mod tests {
                     )),
                 ],
                 expected_instructions: [make(Opcode::OpConstant, &[2]), make(Opcode::OpPop, &[])]
+                    .concat(),
+            },
+        ];
+
+        run_compiler_tests(&tests);
+    }
+
+    #[test]
+    fn test_builtins() {
+        let tests = [
+            CompilerTestCase {
+                input: "len([]); push([], 1);",
+                expected_constants: vec![Rc::new(Object::Integer(1))],
+                expected_instructions: [
+                    make(Opcode::OpGetBuiltIn, &[0]),
+                    make(Opcode::OpArray, &[0]),
+                    make(Opcode::OpCall, &[1]),
+                    make(Opcode::OpPop, &[]),
+                    make(Opcode::OpGetBuiltIn, &[5]),
+                    make(Opcode::OpArray, &[0]),
+                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpCall, &[2]),
+                    make(Opcode::OpPop, &[]),
+                ]
+                .concat(),
+            },
+            CompilerTestCase {
+                input: "fn() { len([]) }",
+                expected_constants: vec![Rc::new(Object::CompiledFn(
+                    CompiledFn {
+                        instructions: [
+                            make(Opcode::OpGetBuiltIn, &[0]),
+                            make(Opcode::OpArray, &[0]),
+                            make(Opcode::OpCall, &[1]),
+                            make(Opcode::OpReturnValue, &[1]),
+                        ]
+                        .concat(),
+                        num_locals: 0,
+                        num_parameters: 0,
+                    }
+                    .into(),
+                ))],
+                expected_instructions: [make(Opcode::OpConstant, &[0]), make(Opcode::OpPop, &[])]
                     .concat(),
             },
         ];
