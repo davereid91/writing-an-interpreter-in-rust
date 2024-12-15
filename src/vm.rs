@@ -434,7 +434,7 @@ impl<'a> VirtualMachine<'a> {
         let mut elements = Vec::with_capacity(end_index - start_index);
 
         for i in start_index..end_index {
-            elements.insert(i, self.stack[i].clone())
+            elements.insert(i - start_index, self.stack[i].clone())
         }
 
         Rc::new(Object::Array(elements))
