@@ -10,7 +10,7 @@ use crate::{
     evaluator::eval,
     frame::Frame,
     lexer::Lexer,
-    object::{CompiledFn, Environment},
+    object::{builtins::BUILTINS, CompiledFn, Environment},
     parser::Parser,
     symbol_table::SymbolTable,
     vm::{VirtualMachine, GLOBALS_SIZE},
@@ -35,6 +35,10 @@ pub fn start_compiler() {
     let mut constants = Vec::new();
     let mut globals = Vec::with_capacity(GLOBALS_SIZE);
     let symbol_table = Rc::new(RefCell::new(SymbolTable::new()));
+
+    for (i, v) in BUILTINS.iter().enumerate() {
+        symbol_table.borrow_mut().define_builtin(i, v.0.to_string());
+    }
 
     print!("{}", PROMPT);
 

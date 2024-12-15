@@ -1,19 +1,29 @@
 use lazy_static::lazy_static;
-use std::{collections::HashMap, rc::Rc};
+use std::rc::Rc;
 
 use super::{BuiltInFunction, Object};
 
 type BuiltInErr = String;
 
 lazy_static! {
-    pub static ref BUILTINS: HashMap<&'static str, (BuiltInFunction, usize)> = HashMap::from([
-        ("len", (len as BuiltInFunction, 0)),
-        ("puts", (puts as BuiltInFunction, 1)),
-        ("first", (first as BuiltInFunction, 2)),
-        ("last", (last as BuiltInFunction, 3)),
-        ("rest", (rest as BuiltInFunction, 4)),
-        ("push", (push as BuiltInFunction, 5)),
-    ]);
+    pub static ref BUILTINS: Vec<(&'static str, BuiltInFunction)> = vec![
+        ("len", len as BuiltInFunction),
+        ("puts", puts as BuiltInFunction),
+        ("first", first as BuiltInFunction),
+        ("last", last as BuiltInFunction),
+        ("rest", rest as BuiltInFunction),
+        ("push", push as BuiltInFunction),
+    ];
+}
+
+pub fn get_builtin_by_name(name: &str) -> Option<&BuiltInFunction> {
+    for def in BUILTINS.iter() {
+        if def.0 == name {
+            return Some(&def.1);
+        }
+    }
+
+    None
 }
 
 fn len(args: Vec<Rc<Object>>) -> Result<Rc<Object>, BuiltInErr> {

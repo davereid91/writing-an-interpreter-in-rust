@@ -45,8 +45,8 @@ impl<'a> Compiler<'a> {
     pub fn new(s: Rc<RefCell<SymbolTable>>, constants: &'a mut Vec<Rc<Object>>) -> Self {
         let main_scope = CompilationScope::new();
 
-        for (name, (_, index)) in BUILTINS.iter() {
-            s.borrow_mut().define_builtin(*index, name.to_string());
+        for (index, (name, builtin)) in BUILTINS.iter().enumerate() {
+            s.borrow_mut().define_builtin(index, name.to_string());
         }
 
         Self {
@@ -1172,11 +1172,6 @@ mod tests {
             None => panic!("last_ins.opcode is none."),
         }
 
-        // assert_eq!(
-        //     compiler.symbol_table.outer, global_symbol_table,
-        //     "compiler did not enclose symbol_table"
-        // );
-
         compiler.leave_scope();
 
         assert_eq!(
@@ -1184,16 +1179,6 @@ mod tests {
             "Scope index wrong. Got {}, want {}",
             compiler.scope_index, 0
         );
-
-        // assert_eq!(
-        //     compiler.symbol_table, global_symbol_table,
-        //     "compiler did not restore global symbol_table"
-        // );
-
-        // assert_eq!(
-        //     compiler.symbol_table.outer, None,
-        //     "compiler modifiied global symbol table incorrectly"
-        // );
 
         compiler.emit(Opcode::OpAdd, &[]);
 

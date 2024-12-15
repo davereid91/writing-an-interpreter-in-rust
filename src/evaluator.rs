@@ -1,4 +1,4 @@
-use crate::object::builtins::BUILTINS;
+use crate::object::builtins::{get_builtin_by_name, BUILTINS};
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use crate::{
@@ -283,7 +283,7 @@ fn eval_identifier(ident: Identifier, env: Env) -> Result<Rc<Object>, EvalError>
         return Ok(obj.clone());
     };
 
-    if let Some((builtin, _)) = BUILTINS.get(&ident.value.as_str()) {
+    if let Some(builtin) = get_builtin_by_name(&ident.value.as_str()) {
         return Ok(Rc::new(Object::BuiltIn(*builtin)));
     }
 
@@ -968,30 +968,30 @@ mod tests {
         }
     }
 
-    // #[test]
-    // fn test_builtin_function_puts() {
-    //     struct ValidTest<'a> {
-    //         input: &'a str,
-    //         expected: Option<i64>,
-    //     }
-    //
-    //     let valid_tests = [ValidTest {
-    //         input: r#"puts("hello", "world!")"#,
-    //         expected: None,
-    //     }];
-    //
-    //     for test in valid_tests {
-    //         let evaluated = match test_eval(test.input) {
-    //             Ok(obj) => obj,
-    //             Err(err) => panic!("{err}"),
-    //         };
-    //
-    //         match test.expected {
-    //             Some(int) => assert!(test_integer_object(&evaluated, int)),
-    //             None => assert!(test_null_object(&evaluated)),
-    //         }
-    //     }
-    // }
+    #[test]
+    fn test_builtin_function_puts() {
+        struct ValidTest<'a> {
+            input: &'a str,
+            expected: Option<i64>,
+        }
+
+        let valid_tests = [ValidTest {
+            input: r#"puts("hello", "world!")"#,
+            expected: None,
+        }];
+
+        for test in valid_tests {
+            let evaluated = match test_eval(test.input) {
+                Ok(obj) => obj,
+                Err(err) => panic!("{err}"),
+            };
+
+            match test.expected {
+                Some(int) => assert!(test_integer_object(&evaluated, int)),
+                None => assert!(test_null_object(&evaluated)),
+            }
+        }
+    }
 
     #[test]
     fn test_builtin_function_first() {

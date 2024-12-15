@@ -4,7 +4,7 @@ use crate::{
     code::{read_uint_16, read_uint_8, Opcode},
     compiler::Bytecode,
     frame::Frame,
-    object::Object,
+    object::{builtins::BUILTINS, BuiltInFunction, CompiledFn, Object},
 };
 
 const MAX_FRAMES: usize = 1024;
@@ -151,7 +151,7 @@ impl<'a> VirtualMachine<'a> {
                     let num_args = read_uint_8(&ins[ip + 1..]);
                     self.current_frame_mut().ip += 1;
 
-                    self.call_function(num_args)?;
+                    self.execute_call(num_args)?;
                 }
                 Opcode::OpReturnValue => {
                     let return_value = self.pop();
@@ -188,7 +188,14 @@ impl<'a> VirtualMachine<'a> {
 
                     self.stack[index] = self.pop();
                 }
-                Opcode::OpGetBuiltIn => todo!(),
+                Opcode::OpGetBuiltIn => {
+                    let builtin_index = read_uint_8(&ins[ip + 1..]);
+                    self.current_frame_mut().ip += 1;
+
+                    let (_, definition) = BUILTINS[builtin_index as usize];
+
+                    self.push(&Rc::new(Object::BuiltIn(definition)))?;
+                }
             }
         }
 
@@ -519,26 +526,54 @@ impl<'a> VirtualMachine<'a> {
         frame
     }
 
-    fn call_function(&mut self, num_args: u8) -> Result<(), VirtualMachineError> {
-        let stack_fn = &self.stack[self.sp - 1 - num_args as usize];
+    fn execute_call(&mut self, num_args: u8) -> Result<(), VirtualMachineError> {
+        let callee = self.stack[self.sp - 1 - num_args as usize].clone();
 
-        match stack_fn.as_ref() {
-            Object::CompiledFn(compiled_fn) => {
-                if num_args as usize != compiled_fn.num_parameters {
-                    return Err(format!(
-                        "wrong number of arguments: want={}, got={}",
-                        compiled_fn.num_parameters, num_args
-                    ));
-                }
-
-                let frame = Frame::new(compiled_fn.clone(), self.sp as isize - num_args as isize);
-                let new_sp = (frame.base_pointer + compiled_fn.num_locals as isize) as usize;
-                self.push_frame(frame);
-                self.sp = new_sp;
-
-                Ok(())
+        match callee.as_ref() {
+            Object::CompiledFn(compiled_fn) => self.call_function(compiled_fn, num_args),
+            Object::BuiltIn(builtin_fn) => self.call_builtin(builtin_fn, num_args),
+            unknown => {
+                return Err(format!(
+                    "calling non-function and non-built-in. got {}",
+                    unknown
+                ))
             }
-            unknown => return Err(format!("calling non function. got {}", unknown)),
+        }
+    }
+
+    fn call_function(
+        &mut self,
+        func: &Rc<CompiledFn>,
+        num_args: u8,
+    ) -> Result<(), VirtualMachineError> {
+        if num_args as usize != func.num_parameters {
+            return Err(format!(
+                "wrong number of arguments: want={}, got={}",
+                func.num_parameters, num_args
+            ));
+        }
+
+        let frame = Frame::new(func.clone(), self.sp as isize - num_args as isize);
+        let new_sp = (frame.base_pointer + func.num_locals as isize) as usize;
+        self.push_frame(frame);
+        self.sp = new_sp;
+
+        Ok(())
+    }
+
+    fn call_builtin(
+        &mut self,
+        builtin: &BuiltInFunction,
+        num_args: u8,
+    ) -> Result<(), VirtualMachineError> {
+        let args = &self.stack[(self.sp - num_args as usize)..self.sp];
+        let result = builtin(args.iter().cloned().collect());
+
+        self.sp = self.sp - num_args as usize - 1;
+
+        match &result {
+            Ok(result) => self.push(result),
+            Err(err) => Err(err.to_string()),
         }
     }
 }
@@ -1170,6 +1205,96 @@ mod tests {
         }
     }
 
+    #[test]
+    fn test_builtin_functions() {
+        let tests = [
+            VmTestCase {
+                input: r#"len("")"#,
+                expected: ExpectedOutput::Int(0),
+            },
+            VmTestCase {
+                input: r#"len("four")"#,
+                expected: ExpectedOutput::Int(4),
+            },
+            VmTestCase {
+                input: r#"len("hello world")"#,
+                expected: ExpectedOutput::Int(11),
+            },
+            VmTestCase {
+                input: "len(1)",
+                expected: ExpectedOutput::Err(
+                    "argument to `len` not supported, got INTEGER".to_string(),
+                ),
+            },
+            VmTestCase {
+                input: r#"len("one", "two")"#,
+                expected: ExpectedOutput::Err(
+                    "wrong number of arguments. got=2, want=1".to_string(),
+                ),
+            },
+            VmTestCase {
+                input: "len([1, 2, 3])",
+                expected: ExpectedOutput::Int(3),
+            },
+            VmTestCase {
+                input: "len([])",
+                expected: ExpectedOutput::Int(0),
+            },
+            VmTestCase {
+                input: r#"puts("hello", "world!")"#,
+                expected: ExpectedOutput::Null,
+            },
+            VmTestCase {
+                input: "first([1, 2, 3])",
+                expected: ExpectedOutput::Int(1),
+            },
+            // VmTestCase {
+            //     input: "first([])",
+            //     expected: ExpectedOutput::Null,
+            // },
+            // VmTestCase {
+            //     input: "first(1)",
+            //     expected: ExpectedOutput::Err(
+            //         "argument to `first` must be ARRAY, got INTEGER".to_string(),
+            //     ),
+            // },
+            // VmTestCase {
+            //     input: "last([1, 2, 3])",
+            //     expected: ExpectedOutput::Int(3),
+            // },
+            // VmTestCase {
+            //     input: "last([])",
+            //     expected: ExpectedOutput::Null,
+            // },
+            // VmTestCase {
+            //     input: "last(1)",
+            //     expected: ExpectedOutput::Err(
+            //         "argument to `last` must be ARRAY, got INTEGER".to_string(),
+            //     ),
+            // },
+            // VmTestCase {
+            //     input: "rest([1, 2, 3])",
+            //     expected: ExpectedOutput::Array(ArrayOutput::Int(vec![2, 3])),
+            // },
+            // VmTestCase {
+            //     input: "rest([])",
+            //     expected: ExpectedOutput::Null,
+            // },
+            // VmTestCase {
+            //     input: "push([], 1)",
+            //     expected: ExpectedOutput::Array(ArrayOutput::Int(vec![1])),
+            // },
+            // VmTestCase {
+            //     input: "push(1, 1)",
+            //     expected: ExpectedOutput::Err(
+            //         "argument to `push` must be ARRAY, got INTEGER".to_string(),
+            //     ),
+            // },
+        ];
+
+        run_vm_tests(&tests);
+    }
+
     fn run_vm_tests(tests: &[VmTestCase]) {
         for test in tests {
             let program = parse(test.input);
@@ -1190,11 +1315,17 @@ mod tests {
             let vm = VirtualMachine::new(main_frame, bytecode, &mut globals);
             let mut vm = vm.borrow_mut();
 
-            vm.run().expect("VirtualMachine Run Failed");
+            // vm.run().expect("VirtualMachine Run Failed");
 
-            let stack_elem = vm.last_popped_stack_elem();
-
-            test_expected_object(&test.expected, stack_elem);
+            match vm.run() {
+                Ok(_) => {
+                    let stack_elem = vm.last_popped_stack_elem();
+                    test_expected_object(&test.expected, stack_elem);
+                }
+                Err(err) => {
+                    test_error(&test.expected, &err);
+                }
+            }
         }
     }
 
@@ -1269,6 +1400,13 @@ mod tests {
         match actual {
             Object::Null => assert!(true),
             unknown => panic!("Object is not Null. Got {}", unknown),
+        }
+    }
+
+    fn test_error(expected: &ExpectedOutput, actual: &str) {
+        match expected {
+            ExpectedOutput::Err(err) => assert_eq!(err, actual),
+            _ => panic!("Expected output is not an error"),
         }
     }
 
