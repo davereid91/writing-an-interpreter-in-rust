@@ -196,6 +196,7 @@ impl<'a> VirtualMachine<'a> {
 
                     self.push(&Rc::new(Object::BuiltIn(definition)))?;
                 }
+                Opcode::OpClosure => todo!(),
             }
         }
 

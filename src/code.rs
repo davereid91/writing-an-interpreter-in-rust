@@ -195,6 +195,13 @@ lazy_static! {
                 operand_width: &[1]
             }
         ),
+        (
+            Opcode::OpClosure,
+            Definition {
+                name: "OpClosure",
+                operand_width: &[2, 1]
+            }
+        ),
     ]);
 }
 
@@ -229,6 +236,7 @@ pub enum Opcode {
     OpGetLocal,
     OpSetLocal,
     OpGetBuiltIn,
+    OpClosure,
 }
 
 pub struct Definition<'a> {
@@ -266,6 +274,7 @@ impl Display for Opcode {
             Opcode::OpGetLocal => write!(f, "OpGetLocal"),
             Opcode::OpSetLocal => write!(f, "OpSetLocal"),
             Opcode::OpGetBuiltIn => write!(f, "OpGetBuiltIn"),
+            Opcode::OpClosure => write!(f, "OpClosure"),
         }
     }
 }
@@ -302,6 +311,7 @@ impl TryFrom<u8> for Opcode {
             24 => Ok(Self::OpGetLocal),
             25 => Ok(Self::OpSetLocal),
             26 => Ok(Self::OpGetBuiltIn),
+            27 => Ok(Self::OpClosure),
             _ => Err("Conversion of Opcode from u8 failed"),
         }
     }
@@ -441,6 +451,11 @@ mod tests {
                 operands: &[255],
                 expected: &[Opcode::OpGetLocal as u8, 255],
             },
+            Test {
+                op: Opcode::OpClosure,
+                operands: &[65534, 255],
+                expected: &[Opcode::OpClosure as u8, 255, 254, 255],
+            },
         ];
 
         for test in tests {
@@ -461,9 +476,10 @@ mod tests {
             make(Opcode::OpGetLocal, &[1]),
             make(Opcode::OpConstant, &[2]),
             make(Opcode::OpConstant, &[65535]),
+            make(Opcode::OpClosure, &[65535, 255]),
         ]
         .concat();
-        let expected = "0000 OpAdd\n0001 OpGetLocal 1\n0003 OpConstant 2\n0006 OpConstant 65535\n";
+        let expected = "0000 OpAdd\n0001 OpGetLocal 1\n0003 OpConstant 2\n0006 OpConstant 65535\n0009 OpClosure 65535 255";
 
         assert_eq!(pretty_print_instructions(&instructions), expected);
     }
@@ -486,6 +502,11 @@ mod tests {
                 op: Opcode::OpGetLocal,
                 operands: &[255],
                 bytes_read: 1,
+            },
+            Test {
+                op: Opcode::OpClosure,
+                operands: &[65535, 255],
+                bytes_read: 3,
             },
         ];
 
