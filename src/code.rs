@@ -390,6 +390,7 @@ pub fn format_instructions(def: &Definition, operands: &[usize]) -> String {
     match operand_count {
         0 => def.name.to_string(),
         1 => format!("{} {}", def.name, operands[0]),
+        2 => format!("{} {} {}", def.name, operands[0], operands[1]),
         _ => format!("ERROR: unhandled operand count for {}\n", def.name),
     }
 }
@@ -479,7 +480,7 @@ mod tests {
             make(Opcode::OpClosure, &[65535, 255]),
         ]
         .concat();
-        let expected = "0000 OpAdd\n0001 OpGetLocal 1\n0003 OpConstant 2\n0006 OpConstant 65535\n0009 OpClosure 65535 255";
+        let expected = "0000 OpAdd\n0001 OpGetLocal 1\n0003 OpConstant 2\n0006 OpConstant 65535\n0009 OpClosure 65535 255\n";
 
         assert_eq!(pretty_print_instructions(&instructions), expected);
     }
