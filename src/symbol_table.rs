@@ -54,12 +54,25 @@ impl SymbolTable {
         &self.store[name]
     }
 
-    pub fn resolve(&self, name: &str) -> Option<Rc<Symbol>> {
-        self.store.get(name).cloned().or_else(|| {
-            self.outer
-                .as_ref()
-                .and_then(|outer| outer.borrow().resolve(name))
-        })
+    pub fn resolve(&mut self, name: &str) -> Option<Rc<Symbol>> {
+        if let Some(symbol) = self.store.get(name).cloned() {
+            return Some(symbol);
+        }
+
+        if let Some(outer) = &self.outer {
+            let obj = {
+                let mut outer_borrowed = outer.borrow_mut();
+                outer_borrowed.resolve(name)?
+            };
+
+            if obj.scope == Scope::Global || obj.scope == Scope::BuiltIn {
+                return Some(obj);
+            }
+
+            return Some(self.define_free(obj));
+        }
+
+        None
     }
 
     pub fn define_builtin(&mut self, index: usize, name: String) {
@@ -70,6 +83,20 @@ impl SymbolTable {
         };
 
         self.store.insert(name, Rc::new(symbol));
+    }
+
+    fn define_free(&mut self, original: Rc<Symbol>) -> Rc<Symbol> {
+        self.free_symbols.push(original.clone());
+
+        let symbol = Rc::new(Symbol {
+            name: original.name.clone(),
+            index: self.free_symbols.len() - 1,
+            scope: Scope::Free,
+        });
+
+        self.store.insert(original.name.clone(), symbol.clone());
+
+        symbol
     }
 }
 
@@ -314,7 +341,7 @@ mod tests {
 
         for (table, expected_symbols) in tests {
             for symbol in &expected_symbols {
-                let table = table.borrow();
+                let mut table = table.borrow_mut();
                 let result = table.resolve(&symbol.name);
 
                 match result {
@@ -370,7 +397,7 @@ mod tests {
 
         for table in &[global, first_local, second_local] {
             for symbol in &tests {
-                match table.borrow().resolve(&symbol.name) {
+                match table.borrow_mut().resolve(&symbol.name) {
                     Some(result) => assert_eq!(
                         result.as_ref(),
                         symbol,
@@ -476,20 +503,20 @@ mod tests {
         ];
 
         for (table, expected_symbols, expected_free_symbols) in tests {
-            for symbol in &expected_symbols {
-                let table = table.borrow();
-                let result = table.resolve(&symbol.name);
+            for expected_symbol in &expected_symbols {
+                let mut table = table.borrow_mut();
+                let result = table.resolve(&expected_symbol.name);
 
                 match result {
                     Some(result) => {
                         assert_eq!(
-                            &*result, &*symbol,
+                            &*result, &*expected_symbol,
                             "expected {} to resolve to {:?}, got {:?}",
-                            symbol.name, symbol, result
+                            expected_symbol.name, expected_symbol, result
                         );
                     }
                     None => {
-                        eprintln!("name {} not resolvable", symbol.name);
+                        eprintln!("name {} not resolvable", expected_symbol.name);
                         continue;
                     }
                 };
@@ -546,7 +573,7 @@ mod tests {
         ];
 
         for symbol in expected {
-            let result = second_local.borrow().resolve(&symbol.name);
+            let result = second_local.borrow_mut().resolve(&symbol.name);
 
             match result {
                 Some(s) => {
@@ -562,7 +589,7 @@ mod tests {
         let expected_unresolvable = ["b", "d"];
 
         for name in expected_unresolvable {
-            let result = second_local.borrow().resolve(name);
+            let result = second_local.borrow_mut().resolve(name);
 
             if let Some(result) = result {
                 panic!("name {:?} not resolved, but was expected not to", result);

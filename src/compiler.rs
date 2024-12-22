@@ -167,7 +167,7 @@ impl<'a> Compiler<'a> {
     fn eval_expression(&mut self, expression: &Expression) -> Result<(), CompilerError> {
         match expression {
             Expression::Identifier(identifier) => {
-                let resolved_symbol = self.symbol_table.borrow().resolve(&identifier.value);
+                let resolved_symbol = self.symbol_table.borrow_mut().resolve(&identifier.value);
 
                 if let Some(resolved_symbol) = resolved_symbol {
                     self.load_symbol(resolved_symbol);
