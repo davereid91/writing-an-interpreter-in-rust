@@ -1,23 +1,23 @@
 use std::rc::Rc;
 
-use crate::{code::Instructions, object::Closure};
+use crate::{code::Instructions, object::CompiledFn};
 
 pub struct Frame {
-    closure: Rc<Closure>,
+    function: Rc<CompiledFn>,
     pub ip: isize,
     pub base_pointer: isize,
 }
 
 impl Frame {
-    pub fn new(closure: Rc<Closure>, base_pointer: isize) -> Self {
+    pub fn new(function: Rc<CompiledFn>, base_pointer: isize) -> Self {
         Self {
-            closure,
+            function,
             ip: -1,
             base_pointer,
         }
     }
 
     pub fn instructions(&self) -> &Instructions {
-        &self.closure.func.instructions
+        &self.function.instructions
     }
 }

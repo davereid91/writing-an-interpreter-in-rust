@@ -5,7 +5,6 @@ pub enum Scope {
     Global,
     Local,
     BuiltIn,
-    Free,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -19,7 +18,6 @@ pub struct SymbolTable {
     pub outer: Option<Rc<RefCell<SymbolTable>>>,
     store: HashMap<String, Rc<Symbol>>,
     pub num_definitions: usize,
-    free_symbols: Vec<Rc<Symbol>>,
 }
 
 impl SymbolTable {
@@ -28,7 +26,6 @@ impl SymbolTable {
             outer: None,
             store: HashMap::new(),
             num_definitions: 0,
-            free_symbols: vec![],
         }
     }
 
@@ -54,25 +51,12 @@ impl SymbolTable {
         &self.store[name]
     }
 
-    pub fn resolve(&mut self, name: &str) -> Option<Rc<Symbol>> {
-        if let Some(symbol) = self.store.get(name).cloned() {
-            return Some(symbol);
-        }
-
-        if let Some(outer) = &self.outer {
-            let obj = {
-                let mut outer_borrowed = outer.borrow_mut();
-                outer_borrowed.resolve(name)?
-            };
-
-            if obj.scope == Scope::Global || obj.scope == Scope::BuiltIn {
-                return Some(obj);
-            }
-
-            return Some(self.define_free(obj));
-        }
-
-        None
+    pub fn resolve(&self, name: &str) -> Option<Rc<Symbol>> {
+        self.store.get(name).cloned().or_else(|| {
+            self.outer
+                .as_ref()
+                .and_then(|outer| outer.borrow().resolve(name))
+        })
     }
 
     pub fn define_builtin(&mut self, index: usize, name: String) {
@@ -83,20 +67,6 @@ impl SymbolTable {
         };
 
         self.store.insert(name, Rc::new(symbol));
-    }
-
-    fn define_free(&mut self, original: Rc<Symbol>) -> Rc<Symbol> {
-        self.free_symbols.push(original.clone());
-
-        let symbol = Rc::new(Symbol {
-            name: original.name.clone(),
-            index: self.free_symbols.len() - 1,
-            scope: Scope::Free,
-        });
-
-        self.store.insert(original.name.clone(), symbol.clone());
-
-        symbol
     }
 }
 
@@ -341,7 +311,7 @@ mod tests {
 
         for (table, expected_symbols) in tests {
             for symbol in &expected_symbols {
-                let mut table = table.borrow_mut();
+                let table = table.borrow();
                 let result = table.resolve(&symbol.name);
 
                 match result {
@@ -397,7 +367,7 @@ mod tests {
 
         for table in &[global, first_local, second_local] {
             for symbol in &tests {
-                match table.borrow_mut().resolve(&symbol.name) {
+                match table.borrow().resolve(&symbol.name) {
                     Some(result) => assert_eq!(
                         result.as_ref(),
                         symbol,
@@ -408,191 +378,6 @@ mod tests {
                     ),
                     None => panic!("name {} not resolvable", symbol.name),
                 }
-            }
-        }
-    }
-
-    #[test]
-    fn test_resolve_free() {
-        let global = Rc::new(RefCell::new(SymbolTable::new()));
-        global.borrow_mut().define("a");
-        global.borrow_mut().define("b");
-
-        let first_local = Rc::new(RefCell::new(SymbolTable::new_enclosed(global.clone())));
-        first_local.borrow_mut().define("c");
-        first_local.borrow_mut().define("d");
-
-        let second_local = Rc::new(RefCell::new(SymbolTable::new_enclosed(first_local.clone())));
-        second_local.borrow_mut().define("e");
-        second_local.borrow_mut().define("f");
-
-        let tests = [
-            (
-                first_local,
-                vec![
-                    Symbol {
-                        name: "a".to_string(),
-                        scope: Scope::Global,
-                        index: 0,
-                    },
-                    Symbol {
-                        name: "b".to_string(),
-                        scope: Scope::Global,
-                        index: 1,
-                    },
-                    Symbol {
-                        name: "c".to_string(),
-                        scope: Scope::Local,
-                        index: 0,
-                    },
-                    Symbol {
-                        name: "d".to_string(),
-                        scope: Scope::Local,
-                        index: 1,
-                    },
-                ],
-                vec![],
-            ),
-            (
-                second_local,
-                vec![
-                    Symbol {
-                        name: "a".to_string(),
-                        scope: Scope::Global,
-                        index: 0,
-                    },
-                    Symbol {
-                        name: "b".to_string(),
-                        scope: Scope::Global,
-                        index: 1,
-                    },
-                    Symbol {
-                        name: "c".to_string(),
-                        scope: Scope::Free,
-                        index: 0,
-                    },
-                    Symbol {
-                        name: "d".to_string(),
-                        scope: Scope::Free,
-                        index: 1,
-                    },
-                    Symbol {
-                        name: "e".to_string(),
-                        scope: Scope::Local,
-                        index: 0,
-                    },
-                    Symbol {
-                        name: "f".to_string(),
-                        scope: Scope::Local,
-                        index: 1,
-                    },
-                ],
-                vec![
-                    Symbol {
-                        name: "c".to_string(),
-                        scope: Scope::Local,
-                        index: 1,
-                    },
-                    Symbol {
-                        name: "d".to_string(),
-                        scope: Scope::Local,
-                        index: 1,
-                    },
-                ],
-            ),
-        ];
-
-        for (table, expected_symbols, expected_free_symbols) in tests {
-            for expected_symbol in &expected_symbols {
-                let mut table = table.borrow_mut();
-                let result = table.resolve(&expected_symbol.name);
-
-                match result {
-                    Some(result) => {
-                        assert_eq!(
-                            &*result, &*expected_symbol,
-                            "expected {} to resolve to {:?}, got {:?}",
-                            expected_symbol.name, expected_symbol, result
-                        );
-                    }
-                    None => {
-                        eprintln!("name {} not resolvable", expected_symbol.name);
-                        continue;
-                    }
-                };
-
-                assert_eq!(table.free_symbols.len(), expected_free_symbols.len());
-
-                for (i, sym) in expected_free_symbols.iter().enumerate() {
-                    let result = &table.free_symbols[i];
-
-                    assert_eq!(
-                        result.as_ref(),
-                        sym,
-                        "wrong free symbol. got {:?}, want {:?}",
-                        result,
-                        sym
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn test_resolve_unresolvable_free() {
-        let global = Rc::new(RefCell::new(SymbolTable::new()));
-        global.borrow_mut().define("a");
-
-        let first_local = Rc::new(RefCell::new(SymbolTable::new_enclosed(global.clone())));
-        first_local.borrow_mut().define("c");
-
-        let second_local = Rc::new(RefCell::new(SymbolTable::new_enclosed(first_local.clone())));
-        second_local.borrow_mut().define("e");
-
-        let expected = [
-            Symbol {
-                name: "a".to_string(),
-                scope: Scope::Global,
-                index: 0,
-            },
-            Symbol {
-                name: "c".to_string(),
-                scope: Scope::Free,
-                index: 0,
-            },
-            Symbol {
-                name: "e".to_string(),
-                scope: Scope::Local,
-                index: 0,
-            },
-            Symbol {
-                name: "f".to_string(),
-                scope: Scope::Local,
-                index: 1,
-            },
-        ];
-
-        for symbol in expected {
-            let result = second_local.borrow_mut().resolve(&symbol.name);
-
-            match result {
-                Some(s) => {
-                    assert_eq!(&*s, &symbol);
-                }
-                None => {
-                    eprintln!("name {} not resolvable", symbol.name);
-                    continue;
-                }
-            }
-        }
-
-        let expected_unresolvable = ["b", "d"];
-
-        for name in expected_unresolvable {
-            let result = second_local.borrow_mut().resolve(name);
-
-            if let Some(result) = result {
-                panic!("name {:?} not resolved, but was expected not to", result);
             }
         }
     }

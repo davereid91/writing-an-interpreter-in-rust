@@ -21,7 +21,6 @@ pub enum Object {
     BuiltIn(BuiltInFunction),
     Array(Vec<Rc<Object>>),
     Hash(HashMap<Rc<Object>, Rc<Object>>),
-    Closure(Rc<Closure>),
     Null,
 }
 
@@ -37,12 +36,6 @@ pub struct CompiledFn {
     pub instructions: Instructions,
     pub num_locals: usize,
     pub num_parameters: usize,
-}
-
-#[derive(Debug)]
-pub struct Closure {
-    pub func: Rc<CompiledFn>,
-    pub free: Vec<Rc<Object>>,
 }
 
 pub type Env = Rc<RefCell<Environment>>;
@@ -91,9 +84,6 @@ impl Display for Object {
 
                 write!(f, "{{{}}}", elements)
             }
-            Object::Closure(closure) => {
-                write!(f, "Closure[{:p}]", closure)
-            }
         }
     }
 }
@@ -110,7 +100,6 @@ impl Object {
             Object::BuiltIn(_) => "BUILTIN",
             Object::Array(_) => "ARRAY",
             Object::Hash(_) => "HASH",
-            Object::Closure(_) => "CLOSURE",
             Object::Null => "NULL",
         }
     }
