@@ -305,9 +305,9 @@ impl<'a> Compiler<'a> {
                     }
                     .into(),
                 ));
-                let constant = self.add_constant(compiled_fn);
+                let fn_index = self.add_constant(compiled_fn);
 
-                self.emit(Opcode::OpConstant, &[constant]);
+                self.emit(Opcode::OpClosure, &[fn_index, 0]);
 
                 Ok(())
             }
@@ -957,7 +957,7 @@ mod tests {
                         .into(),
                     )),
                 ],
-                expected_instructions: [make(Opcode::OpConstant, &[2]), make(Opcode::OpPop, &[])]
+                expected_instructions: [make(Opcode::OpClosure, &[2, 0]), make(Opcode::OpPop, &[])]
                     .concat(),
             },
             CompilerTestCase {
@@ -980,7 +980,30 @@ mod tests {
                         .into(),
                     )),
                 ],
-                expected_instructions: [make(Opcode::OpConstant, &[2]), make(Opcode::OpPop, &[])]
+                expected_instructions: [make(Opcode::OpClosure, &[2, 0]), make(Opcode::OpPop, &[])]
+                    .concat(),
+            },
+            CompilerTestCase {
+                input: "fn() { 1; 2 }",
+                expected_constants: vec![
+                    Rc::new(Object::Integer(1)),
+                    Rc::new(Object::Integer(2)),
+                    Rc::new(Object::CompiledFn(
+                        CompiledFn {
+                            instructions: [
+                                make(Opcode::OpConstant, &[0]),
+                                make(Opcode::OpPop, &[]),
+                                make(Opcode::OpConstant, &[1]),
+                                make(Opcode::OpReturnValue, &[]),
+                            ]
+                            .concat(),
+                            num_locals: 0,
+                            num_parameters: 0,
+                        }
+                        .into(),
+                    )),
+                ],
+                expected_instructions: [make(Opcode::OpClosure, &[2, 0]), make(Opcode::OpPop, &[])]
                     .concat(),
             },
         ];
@@ -1009,7 +1032,7 @@ mod tests {
                     )),
                 ],
                 expected_instructions: [
-                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpClosure, &[1, 0]),
                     make(Opcode::OpCall, &[0]),
                     make(Opcode::OpPop, &[]),
                 ]
@@ -1033,7 +1056,7 @@ mod tests {
                     )),
                 ],
                 expected_instructions: [
-                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpClosure, &[1, 0]),
                     make(Opcode::OpSetGlobal, &[0]),
                     make(Opcode::OpGetGlobal, &[0]),
                     make(Opcode::OpCall, &[0]),
@@ -1042,7 +1065,7 @@ mod tests {
                 .concat(),
             },
             CompilerTestCase {
-                input: "let oneArg = fn(a) { a }; oneArg(24);",
+                input: "let oneArg = fn(a) { a }; oneArg(1);",
                 expected_constants: vec![
                     Rc::new(Object::CompiledFn(
                         CompiledFn {
@@ -1056,10 +1079,10 @@ mod tests {
                         }
                         .into(),
                     )),
-                    Rc::new(Object::Integer(24)),
+                    Rc::new(Object::Integer(1)),
                 ],
                 expected_instructions: [
-                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpClosure, &[0, 0]),
                     make(Opcode::OpSetGlobal, &[0]),
                     make(Opcode::OpGetGlobal, &[0]),
                     make(Opcode::OpConstant, &[1]),
@@ -1069,7 +1092,7 @@ mod tests {
                 .concat(),
             },
             CompilerTestCase {
-                input: "let manyArg = fn(a, b, c) { a; b; c }; manyArg(24, 25, 26);",
+                input: "let manyArg = fn(a, b, c) { a; b; c }; manyArg(1, 2, 3);",
                 expected_constants: vec![
                     Rc::new(Object::CompiledFn(
                         CompiledFn {
@@ -1087,12 +1110,12 @@ mod tests {
                         }
                         .into(),
                     )),
-                    Rc::new(Object::Integer(24)),
-                    Rc::new(Object::Integer(25)),
-                    Rc::new(Object::Integer(26)),
+                    Rc::new(Object::Integer(1)),
+                    Rc::new(Object::Integer(2)),
+                    Rc::new(Object::Integer(3)),
                 ],
                 expected_instructions: [
-                    make(Opcode::OpConstant, &[0]),
+                    make(Opcode::OpClosure, &[0, 0]),
                     make(Opcode::OpSetGlobal, &[0]),
                     make(Opcode::OpGetGlobal, &[0]),
                     make(Opcode::OpConstant, &[1]),
@@ -1120,7 +1143,7 @@ mod tests {
                 }
                 .into(),
             ))],
-            expected_instructions: [make(Opcode::OpConstant, &[0]), make(Opcode::OpPop, &[])]
+            expected_instructions: [make(Opcode::OpClosure, &[0, 0]), make(Opcode::OpPop, &[])]
                 .concat(),
         }];
 
@@ -1241,7 +1264,7 @@ mod tests {
                 expected_instructions: [
                     make(Opcode::OpConstant, &[0]),
                     make(Opcode::OpSetGlobal, &[0]),
-                    make(Opcode::OpConstant, &[1]),
+                    make(Opcode::OpClosure, &[1, 0]),
                     make(Opcode::OpPop, &[]),
                 ]
                 .concat(),
@@ -1265,7 +1288,7 @@ mod tests {
                         .into(),
                     )),
                 ],
-                expected_instructions: [make(Opcode::OpConstant, &[1]), make(Opcode::OpPop, &[])]
+                expected_instructions: [make(Opcode::OpClosure, &[1, 0]), make(Opcode::OpPop, &[])]
                     .concat(),
             },
             CompilerTestCase {
@@ -1292,7 +1315,7 @@ mod tests {
                         .into(),
                     )),
                 ],
-                expected_instructions: [make(Opcode::OpConstant, &[2]), make(Opcode::OpPop, &[])]
+                expected_instructions: [make(Opcode::OpClosure, &[2, 0]), make(Opcode::OpPop, &[])]
                     .concat(),
             },
         ];
@@ -1335,7 +1358,7 @@ mod tests {
                     }
                     .into(),
                 ))],
-                expected_instructions: [make(Opcode::OpConstant, &[0]), make(Opcode::OpPop, &[])]
+                expected_instructions: [make(Opcode::OpClosure, &[0, 0]), make(Opcode::OpPop, &[])]
                     .concat(),
             },
         ];
