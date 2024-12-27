@@ -236,7 +236,7 @@ pub enum Opcode {
     OpGetLocal,
     OpSetLocal,
     OpGetBuiltIn,
-    OpClosure
+    OpClosure,
 }
 
 pub struct Definition<'a> {

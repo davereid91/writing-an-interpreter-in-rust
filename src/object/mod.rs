@@ -42,7 +42,7 @@ pub struct CompiledFn {
 #[derive(Debug)]
 pub struct Closure {
     pub func: Rc<CompiledFn>,
-    pub free: Vec<Rc<Object>>
+    pub free: Vec<Rc<Object>>,
 }
 
 pub type Env = Rc<RefCell<Environment>>;
@@ -91,7 +91,7 @@ impl Display for Object {
 
                 write!(f, "{{{}}}", elements)
             }
-            Object::Closure(closure) => write!(f, "Closure[{:p}]", closure)
+            Object::Closure(closure) => write!(f, "Closure[{:p}]", closure),
         }
     }
 }

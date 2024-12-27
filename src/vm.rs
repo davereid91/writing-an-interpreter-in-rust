@@ -4,7 +4,7 @@ use crate::{
     code::{read_uint_16, read_uint_8, Opcode},
     compiler::Bytecode,
     frame::Frame,
-    object::{builtins::BUILTINS, BuiltInFunction, CompiledFn, Object},
+    object::{builtins::BUILTINS, BuiltInFunction, Closure, CompiledFn, Object},
 };
 
 const MAX_FRAMES: usize = 1024;
@@ -196,7 +196,13 @@ impl<'a> VirtualMachine<'a> {
 
                     self.push(&Rc::new(Object::BuiltIn(definition)))?;
                 }
-                Opcode::OpClosure => todo!()
+                Opcode::OpClosure => {
+                    let const_index = read_uint_16(&ins[ip + 1..]);
+                    let _ = read_uint_8(&ins[ip + 3..]);
+                    self.current_frame_mut().ip += 3;
+
+                    self.push_closure(const_index as usize)?;
+                }
             }
         }
 
@@ -227,6 +233,22 @@ impl<'a> VirtualMachine<'a> {
         self.sp += 1;
 
         Ok(())
+    }
+
+    fn push_closure(&mut self, const_index: usize) -> Result<(), VirtualMachineError> {
+        let constant = &self.constants[const_index];
+
+        match constant.as_ref() {
+            Object::CompiledFn(compiled_fn) => {
+                let closure = Rc::new(Object::Closure(Rc::new(Closure {
+                    func: compiled_fn.clone(),
+                    free: vec![],
+                })));
+
+                self.push(&closure)
+            }
+            unknown => Err(format!("not a function: {}", unknown)),
+        }
     }
 
     fn pop(&mut self) -> Rc<Object> {
@@ -531,7 +553,7 @@ impl<'a> VirtualMachine<'a> {
         let callee = self.stack[self.sp - 1 - num_args as usize].clone();
 
         match callee.as_ref() {
-            Object::CompiledFn(compiled_fn) => self.call_function(compiled_fn, num_args),
+            Object::Closure(closure) => self.call_closure(closure, num_args),
             Object::BuiltIn(builtin_fn) => self.call_builtin(builtin_fn, num_args),
             unknown => {
                 return Err(format!(
@@ -542,20 +564,20 @@ impl<'a> VirtualMachine<'a> {
         }
     }
 
-    fn call_function(
+    fn call_closure(
         &mut self,
-        func: &Rc<CompiledFn>,
+        closure: &Rc<Closure>,
         num_args: u8,
     ) -> Result<(), VirtualMachineError> {
-        if num_args as usize != func.num_parameters {
+        if num_args as usize != closure.func.num_parameters {
             return Err(format!(
                 "wrong number of arguments: want={}, got={}",
-                func.num_parameters, num_args
+                closure.func.num_parameters, num_args
             ));
         }
 
-        let frame = Frame::new(func.clone(), self.sp as isize - num_args as isize);
-        let new_sp = (frame.base_pointer + func.num_locals as isize) as usize;
+        let frame = Frame::new(closure.clone(), self.sp as isize - num_args as isize);
+        let new_sp = (frame.base_pointer + closure.func.num_locals as isize) as usize;
         self.push_frame(frame);
         self.sp = new_sp;
 
@@ -584,7 +606,11 @@ mod tests {
     use std::collections::HashMap;
 
     use crate::{
-        ast::Program, compiler::Compiler, lexer::Lexer, object::CompiledFn, parser::Parser,
+        ast::Program,
+        compiler::Compiler,
+        lexer::Lexer,
+        object::{Closure, CompiledFn},
+        parser::Parser,
         symbol_table::SymbolTable,
     };
 
@@ -1181,12 +1207,16 @@ mod tests {
 
             let bytecode = compiler.bytecode();
             let mut globals = Vec::new();
-            let main_fn = CompiledFn {
+            let main_fn = Rc::new(CompiledFn {
                 instructions: bytecode.instructions.to_vec(),
                 num_locals: 0,
                 num_parameters: 0,
+            });
+            let main_closure = Closure {
+                func: main_fn,
+                free: vec![],
             };
-            let main_frame = Frame::new(Rc::new(main_fn), 0);
+            let main_frame = Frame::new(Rc::new(main_closure), 0);
             let vm = VirtualMachine::new(main_frame, bytecode, &mut globals);
             let mut vm = vm.borrow_mut();
 
@@ -1249,48 +1279,48 @@ mod tests {
                 input: "first([1, 2, 3])",
                 expected: ExpectedOutput::Int(1),
             },
-            // VmTestCase {
-            //     input: "first([])",
-            //     expected: ExpectedOutput::Null,
-            // },
-            // VmTestCase {
-            //     input: "first(1)",
-            //     expected: ExpectedOutput::Err(
-            //         "argument to `first` must be ARRAY, got INTEGER".to_string(),
-            //     ),
-            // },
-            // VmTestCase {
-            //     input: "last([1, 2, 3])",
-            //     expected: ExpectedOutput::Int(3),
-            // },
-            // VmTestCase {
-            //     input: "last([])",
-            //     expected: ExpectedOutput::Null,
-            // },
-            // VmTestCase {
-            //     input: "last(1)",
-            //     expected: ExpectedOutput::Err(
-            //         "argument to `last` must be ARRAY, got INTEGER".to_string(),
-            //     ),
-            // },
-            // VmTestCase {
-            //     input: "rest([1, 2, 3])",
-            //     expected: ExpectedOutput::Array(ArrayOutput::Int(vec![2, 3])),
-            // },
-            // VmTestCase {
-            //     input: "rest([])",
-            //     expected: ExpectedOutput::Null,
-            // },
-            // VmTestCase {
-            //     input: "push([], 1)",
-            //     expected: ExpectedOutput::Array(ArrayOutput::Int(vec![1])),
-            // },
-            // VmTestCase {
-            //     input: "push(1, 1)",
-            //     expected: ExpectedOutput::Err(
-            //         "argument to `push` must be ARRAY, got INTEGER".to_string(),
-            //     ),
-            // },
+            VmTestCase {
+                input: "first([])",
+                expected: ExpectedOutput::Null,
+            },
+            VmTestCase {
+                input: "first(1)",
+                expected: ExpectedOutput::Err(
+                    "argument to `first` must be ARRAY, got INTEGER".to_string(),
+                ),
+            },
+            VmTestCase {
+                input: "last([1, 2, 3])",
+                expected: ExpectedOutput::Int(3),
+            },
+            VmTestCase {
+                input: "last([])",
+                expected: ExpectedOutput::Null,
+            },
+            VmTestCase {
+                input: "last(1)",
+                expected: ExpectedOutput::Err(
+                    "argument to `last` must be ARRAY, got INTEGER".to_string(),
+                ),
+            },
+            VmTestCase {
+                input: "rest([1, 2, 3])",
+                expected: ExpectedOutput::Array(ArrayOutput::Int(vec![2, 3])),
+            },
+            VmTestCase {
+                input: "rest([])",
+                expected: ExpectedOutput::Null,
+            },
+            VmTestCase {
+                input: "push([], 1)",
+                expected: ExpectedOutput::Array(ArrayOutput::Int(vec![1])),
+            },
+            VmTestCase {
+                input: "push(1, 1)",
+                expected: ExpectedOutput::Err(
+                    "argument to `push` must be ARRAY, got INTEGER".to_string(),
+                ),
+            },
         ];
 
         run_vm_tests(&tests);
@@ -1307,12 +1337,16 @@ mod tests {
 
             let bytecode = compiler.bytecode();
             let mut globals = Vec::new();
-            let main_fn = CompiledFn {
+            let main_fn = Rc::new(CompiledFn {
                 instructions: bytecode.instructions.to_vec(),
                 num_locals: 0,
                 num_parameters: 0,
+            });
+            let main_closure = Closure {
+                func: main_fn,
+                free: vec![],
             };
-            let main_frame = Frame::new(Rc::new(main_fn), 0);
+            let main_frame = Frame::new(Rc::new(main_closure), 0);
             let vm = VirtualMachine::new(main_frame, bytecode, &mut globals);
             let mut vm = vm.borrow_mut();
 

@@ -10,7 +10,7 @@ use crate::{
     evaluator::eval,
     frame::Frame,
     lexer::Lexer,
-    object::{builtins::BUILTINS, CompiledFn, Environment},
+    object::{builtins::BUILTINS, Closure, CompiledFn, Environment},
     parser::Parser,
     symbol_table::SymbolTable,
     vm::{VirtualMachine, GLOBALS_SIZE},
@@ -65,12 +65,16 @@ pub fn start_compiler() {
         match compiler.compile(program) {
             Ok(_) => {
                 let bytecode = compiler.bytecode();
-                let main_fn = CompiledFn {
+                let main_fn = Rc::new(CompiledFn {
                     instructions: bytecode.instructions.to_vec(),
                     num_locals: 0,
                     num_parameters: 0,
+                });
+                let main_closure = Closure {
+                    func: main_fn,
+                    free: vec![],
                 };
-                let main_frame = Frame::new(Rc::new(main_fn), 0);
+                let main_frame = Frame::new(Rc::new(main_closure), 0);
                 let machine = VirtualMachine::new(main_frame, compiler.bytecode(), &mut globals);
                 let mut machine = machine.borrow_mut();
                 let run = machine.run();
