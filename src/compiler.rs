@@ -294,9 +294,17 @@ impl<'a> Compiler<'a> {
                     self.emit(Opcode::OpReturn, &[]);
                 }
 
+                // TODO: Can we refactor this so that we don't have to clone all the contents
+                let free_symbols = self.symbol_table.borrow().free_symbols.clone();
                 let num_locals = self.symbol_table.borrow().num_definitions;
+
                 let num_parameters = fn_literal.parameters.len();
                 let instructions = self.leave_scope();
+
+                for s in &free_symbols {
+                    self.load_symbol(s.clone());
+                }
+
                 let compiled_fn = Rc::new(Object::CompiledFn(
                     CompiledFn {
                         instructions,
@@ -307,7 +315,7 @@ impl<'a> Compiler<'a> {
                 ));
                 let fn_index = self.add_constant(compiled_fn);
 
-                self.emit(Opcode::OpClosure, &[fn_index, 0]);
+                self.emit(Opcode::OpClosure, &[fn_index, free_symbols.len()]);
 
                 Ok(())
             }
@@ -1407,11 +1415,8 @@ mod tests {
                         .into(),
                     )),
                 ],
-                expected_instructions: [
-                    make(Opcode::OpClosure, &[1, 0]),
-                    make(Opcode::OpPop, &[]),
-                ]
-                .concat(),
+                expected_instructions: [make(Opcode::OpClosure, &[1, 0]), make(Opcode::OpPop, &[])]
+                    .concat(),
             },
             CompilerTestCase {
                 input: "
@@ -1468,11 +1473,8 @@ mod tests {
                         .into(),
                     )),
                 ],
-                expected_instructions: [
-                    make(Opcode::OpClosure, &[2, 0]),
-                    make(Opcode::OpPop, &[]),
-                ]
-                .concat(),
+                expected_instructions: [make(Opcode::OpClosure, &[2, 0]), make(Opcode::OpPop, &[])]
+                    .concat(),
             },
             CompilerTestCase {
                 input: "
@@ -1502,7 +1504,7 @@ mod tests {
                             instructions: [
                                 make(Opcode::OpConstant, &[3]),
                                 make(Opcode::OpSetLocal, &[0]),
-                                make(Opcode::OpSetGlobal, &[0]),
+                                make(Opcode::OpGetGlobal, &[0]),
                                 make(Opcode::OpGetFree, &[0]),
                                 make(Opcode::OpAdd, &[]),
                                 make(Opcode::OpGetFree, &[1]),

@@ -203,7 +203,7 @@ impl<'a> VirtualMachine<'a> {
 
                     self.push_closure(const_index as usize)?;
                 }
-                Opcode::OpGetFree => todo!()
+                Opcode::OpGetFree => todo!(),
             }
         }
 
