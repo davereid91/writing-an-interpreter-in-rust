@@ -3,7 +3,7 @@ use std::rc::Rc;
 use crate::{code::Instructions, object::Closure};
 
 pub struct Frame {
-    closure: Rc<Closure>,
+    pub closure: Rc<Closure>,
     pub ip: isize,
     pub base_pointer: isize,
 }

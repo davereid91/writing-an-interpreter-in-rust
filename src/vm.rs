@@ -198,12 +198,18 @@ impl<'a> VirtualMachine<'a> {
                 }
                 Opcode::OpClosure => {
                     let const_index = read_uint_16(&ins[ip + 1..]);
-                    let _ = read_uint_8(&ins[ip + 3..]);
+                    let num_free = read_uint_8(&ins[ip + 3..]);
                     self.current_frame_mut().ip += 3;
 
-                    self.push_closure(const_index as usize)?;
+                    self.push_closure(const_index as usize, num_free as usize)?;
                 }
-                Opcode::OpGetFree => todo!(),
+                Opcode::OpGetFree => {
+                    let free_index = read_uint_8(&ins[ip + 1..]);
+                    self.current_frame_mut().ip += 1;
+
+                    let current_closure = self.current_frame().closure.clone();
+                    self.push(&current_closure.free[free_index as usize])?;
+                }
             }
         }
 
@@ -236,14 +242,22 @@ impl<'a> VirtualMachine<'a> {
         Ok(())
     }
 
-    fn push_closure(&mut self, const_index: usize) -> Result<(), VirtualMachineError> {
+    fn push_closure(&mut self, const_index: usize, num_free: usize) -> Result<(), VirtualMachineError> {
         let constant = &self.constants[const_index];
 
         match constant.as_ref() {
             Object::CompiledFn(compiled_fn) => {
+                let mut free = Vec::with_capacity(num_free);
+
+                for i in 0..num_free {
+                    free.insert(i, self.stack[self.sp - num_free + i].clone());
+                }
+
+                self.sp -= num_free;
+
                 let closure = Rc::new(Object::Closure(Rc::new(Closure {
                     func: compiled_fn.clone(),
-                    free: vec![],
+                    free
                 })));
 
                 self.push(&closure)
@@ -1322,6 +1336,30 @@ mod tests {
                     "argument to `push` must be ARRAY, got INTEGER".to_string(),
                 ),
             },
+        ];
+
+        run_vm_tests(&tests);
+    }
+
+    #[test]
+    fn test_closures() {
+        let tests = [
+            VmTestCase {
+                input: "
+                    let newClosure = fn(a) { fn() { a; } };
+                    let closure = newClosure(99);
+                    closure();
+                ",
+                expected: ExpectedOutput::Int(99),
+            },
+            // VmTestCase {
+            //     input: "
+            //         let newClosure = fn(a) { fn() { a; } };
+            //         let closure = newClosure(99);
+            //         closure();
+            //     ",
+            //     expected: ExpectedOutput::Int(99),
+            // },
         ];
 
         run_vm_tests(&tests);
