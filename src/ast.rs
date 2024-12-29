@@ -102,6 +102,7 @@ pub struct IfExpression {
 
 #[derive(Clone, Debug)]
 pub struct FnLiteral {
+    pub name: String,
     pub token: Token,
     pub parameters: Vec<Identifier>,
     pub body: BlockStatement,
@@ -300,6 +301,11 @@ impl Display for FnLiteral {
             .collect();
 
         write!(f, "{}", self.token.literal)?;
+
+        if !self.name.is_empty() {
+            write!(f, "<{}>", self.name)?;
+        }
+
         write!(f, "(")?;
         write!(f, "{}", params.join(", "))?;
         write!(f, ") ")?;

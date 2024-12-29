@@ -210,6 +210,10 @@ impl<'a> VirtualMachine<'a> {
                     let current_closure = self.current_frame().closure.clone();
                     self.push(&current_closure.free[free_index as usize])?;
                 }
+                Opcode::OpCurrentClosure => {
+                    let current_closure = &self.current_frame().closure;
+                    self.push(&Rc::new(Object::Closure(current_closure.clone())))?;
+                }
             }
         }
 
@@ -242,7 +246,11 @@ impl<'a> VirtualMachine<'a> {
         Ok(())
     }
 
-    fn push_closure(&mut self, const_index: usize, num_free: usize) -> Result<(), VirtualMachineError> {
+    fn push_closure(
+        &mut self,
+        const_index: usize,
+        num_free: usize,
+    ) -> Result<(), VirtualMachineError> {
         let constant = &self.constants[const_index];
 
         match constant.as_ref() {
@@ -257,7 +265,7 @@ impl<'a> VirtualMachine<'a> {
 
                 let closure = Rc::new(Object::Closure(Rc::new(Closure {
                     func: compiled_fn.clone(),
-                    free
+                    free,
                 })));
 
                 self.push(&closure)
@@ -622,6 +630,7 @@ mod tests {
 
     use crate::{
         ast::Program,
+        code::pretty_print_instructions,
         compiler::Compiler,
         lexer::Lexer,
         object::{Closure, CompiledFn},
@@ -1419,6 +1428,59 @@ mod tests {
         run_vm_tests(&tests);
     }
 
+    #[test]
+    fn test_recursive_functions() {
+        let tests = [
+            VmTestCase {
+                input: "
+                    let countdown = fn(x) {
+                        if (x == 0) {
+                            return 0;
+                        } else {
+                            countdown(x - 1);
+                        }
+                    };
+                    countdown(1);
+                ",
+                expected: ExpectedOutput::Int(0),
+            },
+            VmTestCase {
+                input: "
+                    let countdown = fn(x) {
+                        if (x == 0) {
+                            return 0;
+                        } else {
+                            countdown(x - 1);
+                        }
+                    };
+                    let wrapper = fn() {
+                        countdown(1);
+                    };
+                    wrapper();
+                ",
+                expected: ExpectedOutput::Int(0),
+            },
+            VmTestCase {
+                input: "
+                    let wrapper = fn() {
+                        let countdown = fn(x) {
+                            if (x == 0) {
+                                return 0;
+                            } else {
+                                countdown(x - 1);
+                            }
+                        };
+                        countdown(1);
+                    };
+                    wrapper();
+                ",
+                expected: ExpectedOutput::Int(0),
+            },
+        ];
+
+        run_vm_tests(&tests);
+    }
+
     fn run_vm_tests(tests: &[VmTestCase]) {
         for test in tests {
             let program = parse(test.input);
@@ -1429,6 +1491,22 @@ mod tests {
             compiler.compile(program).expect("Compiler error");
 
             let bytecode = compiler.bytecode();
+
+            for (i, constant) in bytecode.constants.iter().enumerate() {
+                print!("CONSTANT {} {:p} ({}):\n", i, constant, constant);
+
+                match constant.as_ref() {
+                    Object::Integer(int) => print!(" Value: {}\n", int),
+                    Object::CompiledFn(compiled_fn) => print!(
+                        " Instructions:\n{}",
+                        pretty_print_instructions(&compiled_fn.instructions)
+                    ),
+                    _ => (),
+                };
+
+                println!("\n");
+            }
+
             let mut globals = Vec::new();
             let main_fn = Rc::new(CompiledFn {
                 instructions: bytecode.instructions.to_vec(),
@@ -1442,8 +1520,6 @@ mod tests {
             let main_frame = Frame::new(Rc::new(main_closure), 0);
             let vm = VirtualMachine::new(main_frame, bytecode, &mut globals);
             let mut vm = vm.borrow_mut();
-
-            // vm.run().expect("VirtualMachine Run Failed");
 
             match vm.run() {
                 Ok(_) => {

@@ -6,6 +6,7 @@ pub enum Scope {
     Local,
     BuiltIn,
     Free,
+    Function,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -95,6 +96,18 @@ impl SymbolTable {
         });
 
         self.store.insert(original.name.clone(), symbol.clone());
+
+        symbol
+    }
+
+    pub fn define_function_name(&mut self, name: &str) -> Rc<Symbol> {
+        let symbol = Rc::new(Symbol {
+            name: name.to_string(),
+            index: 0,
+            scope: Scope::Function,
+        });
+
+        self.store.insert(name.to_string(), symbol.clone());
 
         symbol
     }
@@ -603,6 +616,59 @@ mod tests {
             if result.is_some() {
                 panic!("name {} resolved, but was expected not to", name);
             }
+        }
+    }
+
+    #[test]
+    fn test_define_and_resolve_function_name() {
+        let global = Rc::new(RefCell::new(SymbolTable::new()));
+        global.borrow_mut().define_function_name("a");
+
+        let expected = Symbol {
+            name: "a".to_string(),
+            scope: Scope::Function,
+            index: 0,
+        };
+
+        let result = global.borrow_mut().resolve(&expected.name);
+
+        match result {
+            Some(s) => assert_eq!(
+                s.as_ref(),
+                &expected,
+                "expected {} to resolve to {:?}, got={:?}",
+                expected.name,
+                expected,
+                s
+            ),
+            None => panic!("name {} not resolvable", expected.name),
+        }
+    }
+
+    #[test]
+    fn test_shadowing_function_name() {
+        let global = Rc::new(RefCell::new(SymbolTable::new()));
+        global.borrow_mut().define_function_name("a");
+        global.borrow_mut().define("a");
+
+        let expected = Symbol {
+            name: "a".to_string(),
+            scope: Scope::Global,
+            index: 0,
+        };
+
+        let result = global.borrow_mut().resolve(&expected.name);
+
+        match result {
+            Some(s) => assert_eq!(
+                s.as_ref(),
+                &expected,
+                "expected {} to resolve to {:?}, got={:?}",
+                expected.name,
+                expected,
+                s
+            ),
+            None => panic!("name {} not resolvable", expected.name),
         }
     }
 }

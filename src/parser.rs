@@ -193,7 +193,11 @@ impl<'a> Parser<'a> {
 
         self.next_token();
 
-        let value = self.parse_expression(Precedence::Lowest.enum_index())?;
+        let mut value = self.parse_expression(Precedence::Lowest.enum_index())?;
+
+        if let Expression::FnLiteral(ref mut fn_literal) = value {
+            fn_literal.name = name.value.clone()
+        }
 
         if self.peek_token_is(TokenType::Semicolon) {
             self.next_token();
@@ -476,6 +480,7 @@ impl<'a> Parser<'a> {
             token: fn_lit_token,
             parameters,
             body,
+            name: "something".to_string(),
         }))
     }
 
@@ -1342,6 +1347,33 @@ mod tests {
                 "program.statements[0] is not an expression statement. Got {}",
                 unknown
             ),
+        }
+    }
+
+    #[test]
+    fn test_function_literal_with_name() {
+        let input = "let myFunction = fn() { }".to_string();
+        let mut l = Lexer::new(input);
+        let mut p = Parser::new(&mut l);
+
+        let program = p.parse_program();
+        check_parser_errors(&p);
+
+        if program.statements.len() != 1 {
+            panic!(
+                "program.statements does not contain 1 statement. Got {}",
+                program.statements.len()
+            );
+        }
+
+        assert_eq!(program.statements.len(), 1);
+
+        match &program.statements[0] {
+            Statement::Let(let_stmt) => match &let_stmt.value {
+                Expression::FnLiteral(fn_literal) => assert_eq!(fn_literal.name, "myFunction".to_owned()),
+                unknown => panic!("let_stmt.value is not FnLiteral. got={}", unknown)
+            }
+            _ => panic!("program.statements[0] is not a LetStatement"),
         }
     }
 

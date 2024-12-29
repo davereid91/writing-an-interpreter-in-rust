@@ -209,6 +209,13 @@ lazy_static! {
                 operand_width: &[1]
             }
         ),
+        (
+            Opcode::OpCurrentClosure,
+            Definition {
+                name: "OpCurrentClosure",
+                operand_width: &[]
+            }
+        ),
     ]);
 }
 
@@ -245,6 +252,7 @@ pub enum Opcode {
     OpGetBuiltIn,
     OpClosure,
     OpGetFree,
+    OpCurrentClosure
 }
 
 pub struct Definition<'a> {
@@ -284,6 +292,7 @@ impl Display for Opcode {
             Opcode::OpGetBuiltIn => write!(f, "OpGetBuiltIn"),
             Opcode::OpClosure => write!(f, "OpClosure"),
             Opcode::OpGetFree => write!(f, "OpGetFree"),
+            Opcode::OpCurrentClosure => write!(f, "OpCurrentClosure"),
         }
     }
 }
@@ -322,6 +331,7 @@ impl TryFrom<u8> for Opcode {
             26 => Ok(Self::OpGetBuiltIn),
             27 => Ok(Self::OpClosure),
             28 => Ok(Self::OpGetFree),
+            29 => Ok(Self::OpCurrentClosure),
             _ => Err("Conversion of Opcode from u8 failed"),
         }
     }
