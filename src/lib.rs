@@ -1,13 +1,13 @@
 use std::env;
 
-mod ast;
+pub mod ast;
 pub mod code;
 pub mod compiler;
-mod evaluator;
+pub mod evaluator;
 pub mod frame;
-mod lexer;
-mod object;
-mod parser;
+pub mod lexer;
+pub mod object;
+pub mod parser;
 pub mod repl;
 pub mod symbol_table;
 mod token;
